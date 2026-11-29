@@ -173,7 +173,7 @@ func _render(delta: float, alpha: float) -> void:
 		var rushing: bool = f.action == A.AIRDASH or f.action == A.DASH or super_move \
 			or (f.action == A.ATTACK and (Moves.get_move(f.move_id).dive or Moves.get_move(f.move_id).name == "mei_rush"))
 		if (rushing or _ghost_left[i] > 0.0) and _ghost_timer[i] <= 0.0 and not frozen:
-			_ghost_timer[i] = 0.055
+			_ghost_timer[i] = 0.08
 			v.spawn_ghost(vfx, v.glow, 0.25)
 		if charging and Engine.get_process_frames() % 36 == 0:
 			sfx.play("charge", -8.0)

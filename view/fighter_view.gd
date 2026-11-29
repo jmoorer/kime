@@ -14,6 +14,8 @@ const PALETTES := [
 	[Color(0.1, 0.55, 0.62), Color(0.98, 0.78, 0.25), Color(0.35, 0.85, 1.0)],
 ]
 
+const MAX_GHOSTS := 4 ## each one is a full copy of the bot
+
 var skeleton: Skeleton3D
 var char_id := 0
 var glow := Color.WHITE
@@ -144,8 +146,11 @@ func update_materials(delta: float) -> void:
 
 ## A frozen, glowing copy of the current pose that fades out.
 func spawn_ghost(parent: Node, color: Color, life: float = 0.35) -> void:
+	if get_tree().get_nodes_in_group(&"ghosts").size() >= MAX_GHOSTS:
+		return
 	var body: Node3D = BODIES[char_id].instantiate()
 	parent.add_child(body)
+	body.add_to_group(&"ghosts")
 	body.global_transform = (get_child(0) as Node3D).global_transform
 	var sk: Skeleton3D = body.find_children("*", "Skeleton3D", true, false)[0]
 	for b in sk.get_bone_count():

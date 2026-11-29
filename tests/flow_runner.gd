@@ -2,6 +2,11 @@
 # Pass `-- <dir>` without --headless to also save a screenshot of each page.
 extends SceneTree
 
+class _Idle extends AIController:
+	func decide(_s: GameState) -> InputFrame:
+		return InputFrame.new()
+
+
 var _main: Node
 var _failed := 0
 var _shots := ""
@@ -56,7 +61,8 @@ func _run() -> void:
 	var m: Match = _main._match
 	_check(m.config.chars == [1, 0] and not m.config.demo, "versus starts as Mei")
 	await _wait(Sim.INTRO_TICKS + 10)
-	# a real key press must reach the sim
+	# a real key press must reach the sim; park the rival so it cannot interrupt
+	m.ai[1] = _Idle.new()
 	var x := m.state.fighters[0].pos_x
 	Input.action_press(&"move_forward")
 	await _wait(20)

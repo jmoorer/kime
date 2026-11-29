@@ -54,7 +54,9 @@ func _environment() -> void:
 	sun.light_color = Color(1.0, 0.9, 0.76)
 	sun.light_energy = 0.78
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 45.0
+	# one split: the default four redraw both 49k-triangle bots four times
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 24.0
 	add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-15, -140, 0)
@@ -122,7 +124,8 @@ func _merge_static() -> void:
 		(tools[m] as SurfaceTool).append_from(node.mesh, 0, xf)
 		node.free()
 	for m: Material in tools:
-		_mesh((tools[m] as SurfaceTool).commit(), Vector3.ZERO, m)
+		var merged := _mesh((tools[m] as SurfaceTool).commit(), Vector3.ZERO, m)
+		merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _ring() -> void:

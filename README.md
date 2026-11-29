@@ -8,10 +8,10 @@ Start with [docs/HANDOFF.md](docs/HANDOFF.md), then [GDD](docs/GDD.md), [BETA_SC
 | Folder | Purpose |
 |---|---|
 | `sim/` | Pure deterministic logic: `GameState`, `FighterState`, `Sim.step`, collision, move data. Integers (mm) only, no Nodes or physics. |
-| `input/` | Keyboard/mouse → `InputFrame`, input buffer, `AIController` (emits `InputFrame` too). |
+| `input/` | Keyboard/mouse → `InputFrame` and `AIController` (emits `InputFrame` too). The 8-tick input buffer lives in the sim. |
 | `view/` | Scenes that read sim state and interpolate. Never write back. |
 | `run/` | Tournament Run only. Nothing else may import it. |
-| `data/` | Moves, fighters, upgrades. |
+| `data/` | Empty for now: moves are in `sim/moves.gd`, upgrades in `run/upgrades.gd`. |
 | `tools/` | Replay recorder, hitbox overlay, etc. |
 | `tests/` | Headless test runner, including the 10,000-tick replay hash test. |
 

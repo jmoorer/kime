@@ -667,7 +667,7 @@ static func _physics(s: GameState, i: int) -> void:
 		if not floats:
 			var g := GRAVITY
 			if f.action == A.LAUNCHED:
-				_friction(f, 96) ## air drag keeps ring-outs earned
+				_friction(f, 97) ## air drag keeps ring-outs earned
 				g = (LAUNCH_GRAVITY * (100 + 5 * f.combo_hits) + 50) / 100
 			f.vel_y -= g
 		if f.action in [A.IDLE, A.BLOCK, A.DASH, A.CHARGE, A.LAND]:

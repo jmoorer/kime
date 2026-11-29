@@ -25,7 +25,7 @@ const TABLE := [
 	{"name": "heavy", "startup": 14, "active": 4, "recovery": 20, "damage": 70, "hitstun": 24,
 		"blockstun": 12, "hitstop": 7, "kb": 110, "heavy": true, "ki": 15, "lunge": 40, "juggle": 3, "reach": 1100},
 	{"name": "heavy_f", "startup": 18, "active": 5, "recovery": 24, "damage": 80, "hitstun": 30,
-		"blockstun": 12, "hitstop": 9, "kb": 270, "knockdown": 110, "heavy": true, "ki": 15,
+		"blockstun": 12, "hitstop": 9, "kb": 300, "knockdown": 110, "heavy": true, "ki": 15,
 		"lunge": 70, "juggle": 4, "reach": 1200},
 	{"name": "launcher", "startup": 12, "active": 4, "recovery": 22, "damage": 50, "hitstun": 40,
 		"blockstun": 12, "hitstop": 8, "kb": 12, "launch": 150, "heavy": true, "ki": 15,

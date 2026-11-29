@@ -9,7 +9,7 @@ const REACTION_TICKS := { Difficulty.EASY: 24, Difficulty.NORMAL: 14, Difficulty
 const DEFEND := [18, 52, 78]
 const COMBO := [25, 70, 95]
 const TECH_THROW := [5, 30, 65]
-const IDLE_GAP := [34, 12, 3]
+const IDLE_GAP := [55, 12, 3]
 
 const A := FighterState.Action
 const I := preload("res://sim/input_frame.gd")
