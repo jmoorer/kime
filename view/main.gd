@@ -35,6 +35,12 @@ var _paused := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if OS.has_feature("web"):
+		# HiDPI canvases are fill-rate bound: cap the 3D render width, keep the UI sharp.
+		var fit := func() -> void:
+			get_viewport().scaling_3d_scale = clampf(1600.0 / DisplayServer.window_get_size().x, 0.5, 1.0)
+		get_window().size_changed.connect(fit)
+		fit.call()
 	add_child(_sfx)
 	_ui.layer = 5
 	add_child(_ui)
