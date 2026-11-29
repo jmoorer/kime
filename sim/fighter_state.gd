@@ -77,4 +77,5 @@ func from_array(a: PackedInt64Array) -> void:
 
 
 func airborne() -> bool:
-	return pos_y > 0 or vel_y > 0
+	# Outside the ring the ground is lower than the ring floor.
+	return vel_y > 0 or pos_y > (0 if Sim._inside(pos_x, pos_z) else Sim.OUT_FLOOR)

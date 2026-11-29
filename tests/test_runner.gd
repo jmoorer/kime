@@ -329,3 +329,19 @@ func test_run_bracket() -> bool:
 	assert_eq(run.opponent_taken.size(), 3, "final opponent upgrades")
 	assert_eq(Upgrades.build([0, 0]).heavy_damage_pct, 140, "upgrades stack")
 	return true
+
+
+func test_ring_out_victim_lands_and_stops() -> bool:
+	var s := _fight()
+	var f := s.fighters[1]
+	f.pos_x = Sim.RING_HALF + 100
+	f.pos_y = 300
+	f.vel_x = 120
+	f.action = A.LAUNCHED
+	s = _go(s, 0, 0, 90)
+	assert_eq(s.fighters[1].action, A.KO, "ring-out victim lands")
+	assert_eq(s.fighters[1].vel_x, 0, "ring-out victim stops sliding")
+	var x := s.fighters[1].pos_x
+	s = _go(s, 0, 0, 60)
+	assert_eq(s.fighters[1].pos_x, x, "stays put")
+	return true
