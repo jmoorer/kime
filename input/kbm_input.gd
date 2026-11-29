@@ -22,6 +22,7 @@ const ACTIONS := {
 static func sample() -> InputFrame:
 	var b := 0
 	for action: StringName in ACTIONS:
-		if Input.is_action_pressed(action):
+		# just_pressed catches clicks shorter than one frame
+		if Input.is_action_pressed(action) or Input.is_action_just_pressed(action):
 			b |= ACTIONS[action]
 	return InputFrame.new(b)

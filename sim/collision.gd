@@ -12,4 +12,21 @@ static func spheres_overlap(ax: int, ay: int, az: int, ar: int,
 	var r := ar + br
 	return dx * dx + dy * dy + dz * dz <= r * r
 
-# TODO(M1): capsule (vertical segment + radius) vs sphere for hurtboxes.
+
+## Upright capsule (feet at base_y) vs sphere, for hurtboxes.
+static func capsule_sphere(cx: int, base_y: int, cz: int, radius: int, height: int,
+		sx: int, sy: int, sz: int, sr: int) -> bool:
+	var y := clampi(sy, base_y + radius, base_y + maxi(radius, height - radius))
+	return spheres_overlap(cx, y, cz, radius, sx, sy, sz, sr)
+
+
+## Integer square root (floor).
+static func isqrt(n: int) -> int:
+	if n <= 0:
+		return 0
+	var x := n
+	var y := (x + 1) >> 1
+	while y < x:
+		x = y
+		y = (x + n / x) >> 1
+	return x

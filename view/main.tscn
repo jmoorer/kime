@@ -1,61 +1,6 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://view/main.gd" id="1_main"]
 
-[sub_resource type="BoxMesh" id="BoxMesh_ring"]
-size = Vector3(12, 0.5, 12)
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_f"]
-radius = 0.35
-height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="Mat_p1"]
-albedo_color = Color(0.85, 0.3, 0.2, 1)
-
-[sub_resource type="StandardMaterial3D" id="Mat_p2"]
-albedo_color = Color(0.2, 0.45, 0.85, 1)
-
-[sub_resource type="Environment" id="Env"]
-background_mode = 1
-background_color = Color(0.55, 0.65, 0.8, 1)
-ambient_light_source = 2
-ambient_light_color = Color(0.6, 0.6, 0.65, 1)
-
-[node name="Main" type="Node3D"]
+[node name="Main" type="Node"]
 script = ExtResource("1_main")
-
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
-environment = SubResource("Env")
-
-[node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.5, 0.866, 0, -0.866, 0.5, 0, 10, 0)
-
-[node name="Ring" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
-mesh = SubResource("BoxMesh_ring")
-
-[node name="Fighter0" type="Node3D" parent="."]
-
-[node name="Body" type="MeshInstance3D" parent="Fighter0"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-mesh = SubResource("CapsuleMesh_f")
-surface_material_override/0 = SubResource("Mat_p1")
-
-[node name="Fighter1" type="Node3D" parent="."]
-
-[node name="Body" type="MeshInstance3D" parent="Fighter1"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-mesh = SubResource("CapsuleMesh_f")
-surface_material_override/0 = SubResource("Mat_p2")
-
-[node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 8)
-fov = 60.0
-
-[node name="HUD" type="CanvasLayer" parent="."]
-
-[node name="Debug" type="Label" parent="HUD"]
-offset_left = 12.0
-offset_top = 12.0
-offset_right = 400.0
-offset_bottom = 60.0

@@ -1,0 +1,142 @@
+class_name AnimMap
+extends RefCounted
+## Chooses a clip and a time from sim state. Attack clips are remapped so the
+## contact frame lands exactly on the first active tick.
+
+const A := FighterState.Action
+const I := preload("res://sim/input_frame.gd")
+
+## [clip, start, contact, end, contact_end?] in clip seconds. One entry per fighter.
+const MOVES := {
+	"l1": [["jab", 0.3, 0.57, 0.95], ["hook_r", 0.08, 0.4, 0.85]],
+	"l2": [["cross", 0.75, 1.13, 1.6], ["jab", 0.3, 0.57, 0.95]],
+	"l3": [["hook_body", 0.62, 1.0, 1.55], ["low_kick", 0.2, 0.6, 1.1]],
+	"l4": [["mma_kick", 0.2, 0.67, 1.3], ["armada", 0.55, 1.27, 1.6]],
+	"heavy": [["roundhouse", 0.4, 1.0, 1.75], ["mma_kick", 0.1, 0.67, 1.4]],
+	"heavy_f": [["spin_kick", 0.95, 1.87, 2.8], ["armada", 0.35, 1.27, 1.6]],
+	"launcher": [["uppercut", 0.12, 0.47, 1.1], ["box_upper", 0.3, 0.7, 1.4]],
+	"sweep": [["sweep", 0.3, 0.87, 1.8], ["sweep", 0.3, 0.87, 1.8]],
+	"air1": [["flying_kick", 0.12, 0.43, 0.8], ["knee", 0.5, 0.9, 1.35]],
+	"air2": [["knee", 0.5, 0.9, 1.35], ["flying_kick", 0.12, 0.43, 0.8]],
+	"air_heavy": [["crescent", 0.75, 1.33, 1.9], ["crescent", 0.75, 1.33, 1.9]],
+	"spike": [["flip_kick", 0.55, 1.33, 1.85], ["flip_kick", 0.55, 1.33, 1.85]],
+	"ren_step": [["dodge_r", 0.1, 0.5, 1.0], null],
+	"ren_burst": [["fireball", 0.9, 2.23, 3.0], null],
+	"ren_fang": [["rising", 2.5, 2.93, 3.85, 3.4], null],
+	"ren_super": [["combo", 0.15, 0.55, 2.95, 2.4], null],
+	"mei_flicker": [null, ["dodge_r", 0.1, 0.5, 1.0]],
+	"mei_rush": [null, ["butterfly", 1.25, 1.9, 3.1, 2.7]],
+	"mei_dive": [null, ["flying_kick", 0.05, 0.43, 0.8, 0.47]],
+	"mei_super": [null, ["knee_combo", 0.55, 1.07, 4.6, 3.9]],
+}
+
+
+## Returns {clip, time, blend, speed_key}. `clock` is a free-running view time for loops.
+static func pose(s: GameState, i: int, clock: float) -> Dictionary:
+	var f := s.fighters[i]
+	var t := f.action_tick / 60.0
+	var idle := "idle" if f.char_id == 0 else "idle_b"
+	if s.freeze > 0 and s.freeze_owner == i:
+		return _p("charge", 0.2 + (Sim.SUPER_FREEZE - s.freeze) / float(Sim.SUPER_FREEZE) * 1.1, 0.08)
+	if s.phase == GameState.Phase.INTRO and s.phase_tick < 80:
+		return _p("bow", 0.15 + s.phase_tick / 80.0 * 2.2)
+	var over := s.phase == GameState.Phase.MATCH_END \
+		or (s.phase == GameState.Phase.ROUND_END and s.phase_tick > 100)
+	if over and f.action in [A.IDLE, A.BLOCK, A.CHARGE]:
+		var won := s.round_winner == i or s.match_winner == i
+		var since := s.phase_tick / 60.0
+		if won:
+			return _p("victory", fmod(since, 4.4), 0.25)
+		return _p("defeat", minf(since, 4.9), 0.25)
+
+	match f.action:
+		A.IDLE:
+			if f.walk_x > 0:
+				return _loop("walk_f", clock * 1.5)
+			if f.walk_x < 0:
+				return _loop("walk_b", clock * 1.4)
+			if f.walk_z != 0:
+				return _loop("walk_r" if f.walk_z > 0 else "walk_l", clock * 1.35)
+			return _loop(idle, clock)
+		A.BLOCK:
+			if f.walk_x != 0 or f.walk_z != 0:
+				return _p("block", 1.0 + 0.08 * sin(clock * 9.0), 0.08)
+			return _p("block", 1.05 + 0.04 * sin(clock * 3.0), 0.08)
+		A.BLOCKSTUN:
+			return _p("block_hit", minf(1.3, 0.2 + t * 2.0), 0.04)
+		A.AIR:
+			if f.jumps_used >= 2 and f.vel_y > -80 and f.action_tick < 34:
+				return _p("flip", 0.25 + f.action_tick / 34.0 * 1.2)
+			if f.vel_y > 20:
+				return _p("jump", 0.8 + minf(0.45, t))
+			return _loop("fall", clock, 0.18)
+		A.LAND:
+			return _p("land", 0.35 + t * 2.5, 0.05)
+		A.DASH:
+			var fwd := int(f.dodge_dir & I.FORWARD != 0) - int(f.dodge_dir & I.BACK != 0)
+			if fwd > 0:
+				return _loop("run", clock * 1.2, 0.05)
+			if fwd < 0:
+				return _p("dash_b", 0.25 + t * 3.0, 0.05)
+			return _loop("walk_r" if f.dodge_dir & I.RIGHT != 0 else "walk_l", clock * 3.0, 0.05)
+		A.AIRDASH:
+			return _p("flying_kick", 0.2, 0.06)
+		A.DODGE:
+			if f.dodge_dir & I.BACK != 0:
+				return _p("dash_b", 0.15 + t * 3.2, 0.05)
+			if f.dodge_dir & I.FORWARD != 0:
+				return _p("dash_f", 0.2 + t * 3.2, 0.05)
+			if f.dodge_dir & I.RIGHT != 0:
+				return _p("dodge_r", 0.15 + t * 2.8, 0.05)
+			return _p("walk_l", fmod(t * 2.2, 0.76), 0.05)
+		A.CHARGE:
+			return _p("charge", 0.7 + 0.35 * sin(clock * 5.0), 0.15)
+		A.HITSTUN:
+			var clip: String = ["hit_light", "hit_mid", "hit_big"][f.react]
+			if f.react == 0 and f.combo_hits % 2 == 0:
+				clip = "hit_body"
+			return _p(clip, minf(1.1, 0.12 + t * 1.7), 0.035)
+		A.LAUNCHED:
+			if f.pos_y > 250:
+				return _p("launched", minf(0.62, 0.14 + t * 1.1), 0.05)
+			return _p("launched", 0.7, 0.08)
+		A.KNOCKDOWN:
+			return _p("launched", minf(3.0, 0.9 + t * 1.6), 0.08)
+		A.GETUP:
+			return _p("getup", 3.9 + minf(1.0, f.action_tick / 28.0) * 2.2, 0.15)
+		A.KO:
+			if f.pos_y > 100:
+				return _p("launched", 0.62, 0.08)
+			if s.round_reason == 2:
+				return _p("defeat", minf(t, 4.9), 0.25)
+			return _p("launched", minf(3.0, 0.9 + t * 1.2), 0.1)
+		A.THROWING:
+			if f.stun == 0:
+				return _p("knee_combo", 0.2 + minf(0.5, t * 1.8), 0.05)
+			return _p("knee_combo", 0.5 + t * 2.4, 0.08)
+		A.THROWN:
+			return _p("hit_body", fmod(t * 2.4, 0.9), 0.06)
+		A.ATTACK:
+			var m := Moves.get_move(f.move_id)
+			var e: Array = MOVES[m.name][f.char_id]
+			var at := f.move_tick
+			var contact: float = e[2]
+			var contact_end: float = e[4] if e.size() > 4 else contact + 0.1
+			var time: float
+			if at <= m.startup:
+				time = lerpf(e[1], contact, pow(at / float(m.startup), 1.6))
+			elif at <= m.startup + m.active:
+				time = lerpf(contact, contact_end, (at - m.startup) / float(maxi(1, m.active)))
+			else:
+				time = lerpf(contact_end, e[3],
+					ease((at - m.startup - m.active) / float(m.recovery), 0.7))
+			return _p(e[0], time, 0.05)
+	return _loop(idle, clock)
+
+
+static func _p(clip: String, time: float, blend: float = 0.1) -> Dictionary:
+	return {"clip": clip, "time": time, "blend": blend, "loop": false}
+
+
+static func _loop(clip: String, time: float, blend: float = 0.12) -> Dictionary:
+	return {"clip": clip, "time": time, "blend": blend, "loop": true}
