@@ -8,7 +8,7 @@ const I := preload("res://sim/input_frame.gd")
 const P := GameState.Phase
 
 const TICKS_PER_SECOND := 60
-const RING_HALF := 6000
+const RING_HALF := 6500
 const OUT_FLOOR := -800 ## ground outside the raised ring
 const START_X := 2000
 const INTRO_TICKS := 110
@@ -16,7 +16,7 @@ const ROUND_END_TICKS := 220
 const ROUND_TIME := 99 * 60
 const ROUNDS_TO_WIN := 2
 
-const WALK_SPEED: Array[int] = [62, 72]
+const WALK_SPEED: Array[int] = [64, 71]
 const DASH_SPEED := 150
 const DASH_TICKS := 14
 const TAP_WINDOW := 13
@@ -277,14 +277,17 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 				_enter(f, A.IDLE)
 		A.LAUNCHED:
 			f.stun -= 1
-			if f.stun <= 0 and f.combo_hits > 2 - mods.extra_air_dashes and f.health > 0 \
-					and f.pos_y > 0 and f.buf & I.JUMP != 0:
+			var offstage := not _inside(f.pos_x, f.pos_z)
+			if f.stun <= 0 and (offstage or f.combo_hits > 2 - mods.extra_air_dashes) and f.health > 0 \
+					and (f.pos_y > 0 or offstage) and f.buf & I.JUMP != 0:
 				f.buf = 0
 				_end_combo(f)
 				_enter(f, A.AIR)
 				f.invuln = 16
-				f.vel_y = 90
-				f.jumps_used = 2
+				f.vel_y = 130 if offstage else 90
+				f.jumps_used = 1
+				f.air_dashes_used = 0
+				_face(f, opp)
 				s.events.append({"type": &"recover", "who": i})
 		A.KNOCKDOWN:
 			_friction(f)
@@ -664,6 +667,7 @@ static func _physics(s: GameState, i: int) -> void:
 		if not floats:
 			var g := GRAVITY
 			if f.action == A.LAUNCHED:
+				_friction(f, 96) ## air drag keeps ring-outs earned
 				g = (LAUNCH_GRAVITY * (100 + 5 * f.combo_hits) + 50) / 100
 			f.vel_y -= g
 		if f.action in [A.IDLE, A.BLOCK, A.DASH, A.CHARGE, A.LAND]:

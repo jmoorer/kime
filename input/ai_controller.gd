@@ -1,18 +1,272 @@
 class_name AIController
 extends RefCounted
 ## Produces the same InputFrame a player does (GDD §7). Reads state, never writes it.
+## It sees the opponent late (reaction delay) and plays short button plans.
 
 enum Difficulty { EASY, NORMAL, HARD }
 const REACTION_TICKS := { Difficulty.EASY: 24, Difficulty.NORMAL: 14, Difficulty.HARD: 8 }
+## percent chances per difficulty
+const DEFEND := [18, 52, 78]
+const COMBO := [25, 70, 95]
+const TECH_THROW := [5, 30, 65]
+const IDLE_GAP := [34, 12, 3]
+
+const A := FighterState.Action
+const I := preload("res://sim/input_frame.gd")
 
 var difficulty: Difficulty = Difficulty.NORMAL
 var fighter_index: int = 1
+var rng := 977
+var _history: Array[Dictionary] = []
+var _plan: Array[int] = []
+var _seen_attack := -1
+var _combo_step := -1
+var _grab_rolled := false
+
+
+func _roll(pct: int) -> bool:
+	rng = SimRng.next(rng)
+	return rng % 100 < pct
+
+
+func _pick(weights: Dictionary) -> StringName:
+	var total := 0
+	for w: int in weights.values():
+		total += w
+	rng = SimRng.next(rng)
+	var r := rng % maxi(1, total)
+	for k: StringName in weights:
+		r -= weights[k]
+		if r < 0:
+			return k
+	return weights.keys()[0]
+
+
+func _press(mask: int, then_wait: int = 1) -> void:
+	_plan.append(mask)
+	_hold(mask & I.BLOCK, then_wait)
+
+
+func _hold(mask: int, ticks: int) -> void:
+	for i in ticks:
+		_plan.append(mask)
 
 
 func decide(state: GameState) -> InputFrame:
-	# TODO(M2): utility scoring with reaction delay. Placeholder: walk toward the opponent.
+	if state.phase != GameState.Phase.FIGHT:
+		_plan.clear()
+		_history.clear()
+		return InputFrame.new()
 	var me := state.fighters[fighter_index]
 	var opp := state.fighters[1 - fighter_index]
-	if absi(opp.pos_x - me.pos_x) > 1200:
-		return InputFrame.new(InputFrame.FORWARD)
-	return InputFrame.new()
+	var attack_key := -1
+	if opp.action == A.ATTACK:
+		attack_key = state.tick - opp.action_tick
+	_history.append({"action": opp.action, "tick": opp.move_tick, "move": opp.move_id, "key": attack_key})
+	var delay: int = REACTION_TICKS[difficulty]
+	if _history.size() > delay + 1:
+		_history.pop_front()
+	var seen: Dictionary = _history[0]
+	if state.hitstop > 0 or state.freeze > 0:
+		return InputFrame.new(_plan[0] if not _plan.is_empty() else 0)
+
+	var dist := Sim._dist(me, opp)
+	_react(state, me, opp, seen, dist)
+	if _plan.is_empty():
+		_think(state, me, opp, seen, dist)
+	return InputFrame.new(_plan.pop_front() if not _plan.is_empty() else 0)
+
+
+func _toward_center(me: FighterState) -> int:
+	var cx := -me.pos_x
+	var cz := -me.pos_z
+	var fwd := (me.face_x * cx + me.face_z * cz) / 1000
+	var right := (-me.face_z * cx + me.face_x * cz) / 1000
+	if absi(fwd) > absi(right):
+		return I.FORWARD if fwd > 0 else I.BACK
+	return I.RIGHT if right > 0 else I.LEFT
+
+
+## Interrupts that override whatever was planned.
+func _react(state: GameState, me: FighterState, opp: FighterState, seen: Dictionary, dist: int) -> void:
+	if me.action == A.THROWN:
+		if not _grab_rolled:
+			_grab_rolled = true
+			if _roll(TECH_THROW[difficulty]):
+				_plan.clear()
+				_press(I.THROW)
+		return
+	_grab_rolled = false
+
+	var offstage := not Sim._inside(me.pos_x, me.pos_z)
+	if me.action == A.LAUNCHED:
+		_combo_step = -1
+		_plan.clear()
+		if me.stun <= 0 and _roll(([12, 40, 85][difficulty]) if offstage else 4 + difficulty * 5):
+			_press(I.JUMP | _toward_center(me))
+		return
+	if offstage and me.action == A.AIR and me.vel_y < 0:
+		_plan.clear()
+		_press(I.JUMP | _toward_center(me), 6)
+		return
+
+	# keep a connected string going
+	if me.action == A.ATTACK and me.connected == 1:
+		_follow_up(me, opp)
+		return
+
+	# anything swinging at us?
+	if seen.action == A.ATTACK and seen.key != _seen_attack and dist < 2600:
+		var m := Moves.get_move(seen.move)
+		if seen.tick <= m.startup + 4 and not m.projectile \
+				and me.action in [A.IDLE, A.BLOCK, A.DASH, A.CHARGE]:
+			_seen_attack = seen.key
+			if _roll(DEFEND[difficulty]):
+				_plan.clear()
+				_combo_step = -1
+				if not m.super and _roll([4, 14, 32][difficulty]):
+					_press(I.BLOCK | (I.LEFT if _roll(50) else I.RIGHT), 6)
+				elif m.super:
+					_hold(I.BLOCK, 100)
+				else:
+					_hold(I.BLOCK, 16 + m.active + (24 if m.hits > 1 else 0))
+					if difficulty == Difficulty.HARD:
+						_press(I.LIGHT, 8)
+	for k in GameState.MAX_PROJECTILES:
+		var at := k * GameState.PROJECTILE_STRIDE
+		if state.projectiles[at] == 0 or state.projectiles[at + 1] == fighter_index:
+			continue
+		var dx := state.projectiles[at + 2] - me.pos_x
+		var dz := state.projectiles[at + 4] - me.pos_z
+		if Collision.isqrt(dx * dx + dz * dz) < 1900 and me.action in [A.IDLE, A.BLOCK] \
+				and _roll(DEFEND[difficulty] / 5):
+			_plan.clear()
+			if _roll(50):
+				_press(I.BLOCK | I.LEFT, 10)
+			else:
+				_hold(I.BLOCK, 24)
+
+
+func _follow_up(me: FighterState, opp: FighterState) -> void:
+	var m := Moves.get_move(me.move_id)
+	if _combo_step == me.move_id or me.move_tick < m.startup:
+		return
+	_combo_step = me.move_id
+	if not _roll(COMBO[difficulty]):
+		return
+	_plan.clear()
+	var name: String = m.name
+	if m.launcher:
+		_hold(I.JUMP, 22)
+		_press(I.LIGHT, 11)
+		_press(I.LIGHT, 11)
+		_press(I.BACK | I.HEAVY if _roll(50) else I.HEAVY, 8)
+	elif m.chain_light != "" and name != "l3":
+		_press(I.LIGHT, 8)
+	elif name == "l3":
+		if me.ki >= 200 and _roll(35):
+			_press(I.TECH_2, 6)
+		else:
+			_press(I.BACK | I.HEAVY, 8)
+	elif m.heavy and me.ki >= 100 and not m.air and _roll(30):
+		_press(I.TECH_3 if me.char_id == 0 else I.TECH_2, 8)
+	elif opp.action == A.LAUNCHED and me.airborne():
+		_press(I.LIGHT, 8)
+
+
+func _think(state: GameState, me: FighterState, opp: FighterState, seen: Dictionary, dist: int) -> void:
+	_combo_step = -1
+	if me.action not in [A.IDLE, A.BLOCK, A.AIR, A.CHARGE]:
+		return
+	if _roll(IDLE_GAP[difficulty]):
+		_hold(0, 8)
+		return
+	var strafe := I.LEFT if _roll(50) else I.RIGHT
+	if me.action == A.AIR:
+		if dist < 1600 and absi(me.pos_y - opp.pos_y) < 900:
+			_press(I.LIGHT if _roll(60) else I.HEAVY, 8)
+		else:
+			_hold(I.FORWARD, 6)
+		return
+
+	var edge := Sim.RING_HALF - maxi(absi(me.pos_x), absi(me.pos_z))
+	if edge < 2000 and edge_of(opp) > edge and _roll(25 + difficulty * 32):
+		var dir := _toward_center(me)
+		_press(dir)
+		_hold(0, 1)
+		_press(dir, 14)
+		return
+
+	if me.ki >= 300 and dist < 3200 and seen.action != A.BLOCK and _roll(40):
+		_press(I.TECH_1 | I.TECH_2, 20)
+		return
+	if opp.action in [A.KNOCKDOWN, A.GETUP]:
+		if dist > 3000 and me.ki < 300:
+			_hold(I.CHARGE, 40)
+		elif dist > 1500:
+			_hold(I.FORWARD, 8)
+		else:
+			_hold(strafe if _roll(50) else I.BLOCK, 12)
+		return
+	if opp.airborne() and dist < 2000:
+		if me.char_id == 0 and me.ki >= 100 and _roll(25 + difficulty * 15):
+			_press(I.TECH_3, 20)
+		else:
+			_press(I.JUMP, 8)
+			_press(I.LIGHT, 10)
+		return
+
+	var tech := difficulty > Difficulty.EASY
+	if dist > 3400:
+		match _pick({&"walk": 40, &"dash": 30, &"charge": 20 if me.ki < 300 else 0,
+				&"zone": 25 if me.ki >= 200 else 0, &"circle": 10}):
+			&"walk": _hold(I.FORWARD, 18)
+			&"dash":
+				_press(I.FORWARD)
+				_hold(0, 1)
+				_press(I.FORWARD, 12)
+			&"charge": _hold(I.CHARGE, 45)
+			&"zone": _press(I.TECH_2, 40 if me.char_id == 0 else 20)
+			&"circle": _hold(strafe, 20)
+	elif dist > 1700:
+		match _pick({&"walk": 40, &"dash": 20, &"jump": 15, &"circle": 15, &"poke": 10,
+				&"tech": 12 if tech and me.ki >= 100 else 0}):
+			&"walk": _hold(I.FORWARD, 10)
+			&"dash":
+				_press(I.FORWARD)
+				_hold(0, 1)
+				_press(I.FORWARD, 8)
+				_press(I.LIGHT, 6)
+			&"jump":
+				_press(I.JUMP | I.FORWARD, 18)
+				_hold(I.FORWARD, 8)
+				_press(I.HEAVY, 8)
+			&"circle": _hold(strafe, 16)
+			&"poke": _press(I.FORWARD | I.HEAVY, 20)
+			&"tech":
+				if me.char_id == 1:
+					_press(I.TECH_1 if _roll(40) else I.TECH_2, 12)
+				else:
+					_press(I.TECH_2 if me.ki >= 200 else I.TECH_1, 20)
+	else:
+		var blocking: bool = seen.action == A.BLOCK
+		match _pick({&"light": 40, &"launcher": 12, &"sweep": 8, &"smash": 8 + (18 if edge_of(opp) < 1800 else 0),
+				&"throw": 8 + (30 if blocking else 0), &"guard": 8 + difficulty * 3, &"back": 8, &"circle": 6}):
+			&"light":
+				_press(I.LIGHT, 9)
+				if _roll(COMBO[difficulty]):
+					_press(I.LIGHT, 9)
+			&"launcher": _press(I.BACK | I.HEAVY, 18)
+			&"sweep": _press(strafe | I.HEAVY, 22)
+			&"smash": _press(I.FORWARD | I.HEAVY, 24)
+			&"throw": _press(I.THROW, 20)
+			&"guard": _hold(I.BLOCK, 20)
+			&"back":
+				_press(I.BACK)
+				_hold(0, 1)
+				_press(I.BACK, 12)
+			&"circle": _hold(strafe, 14)
+
+
+func edge_of(f: FighterState) -> int:
+	return Sim.RING_HALF - maxi(absi(f.pos_x), absi(f.pos_z))

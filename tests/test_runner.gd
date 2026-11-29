@@ -280,3 +280,52 @@ func test_modifiers_apply() -> bool:
 	s = _go(s, 0, 0, 30)
 	assert_eq(s.fighters[1].health, 860, "heavy damage modifier survives duplication")
 	return true
+
+
+func _ai_match(da: int, db: int, seed: int) -> GameState:
+	var s := GameState.create(seed, [seed % 2, (seed / 2) % 2])
+	var ais := [AIController.new(), AIController.new()]
+	for k in 2:
+		ais[k].fighter_index = k
+		ais[k].difficulty = [da, db][k]
+		ais[k].rng = seed * 31 + k + 1
+	for t in 60 * 400:
+		var f: Array[InputFrame] = [ais[0].decide(s), ais[1].decide(s)]
+		s = Sim.step(s, f)
+		for e in s.events:
+			_events.append(e.type)
+		if s.phase == GameState.Phase.MATCH_END:
+			break
+	return s
+
+
+func test_ai_finishes_matches_and_difficulty_matters() -> bool:
+	_events.clear()
+	var hard_wins := 0
+	var finished := 0
+	for k in 8:
+		var hard_side := k % 2
+		var s := _ai_match(2 if hard_side == 0 else 0, 2 if hard_side == 1 else 0, k + 1)
+		if s.match_winner >= 0:
+			finished += 1
+		if s.match_winner == hard_side:
+			hard_wins += 1
+		print("ai match %d: winner %d (hard %d) rounds %d ticks %d" % [k, s.match_winner, hard_side, s.round_num, s.tick])
+	assert_eq(finished, 8, "every AI match ends")
+	assert_eq(hard_wins >= 6, true, "hard beats easy (%d/8)" % hard_wins)
+	for kind in [&"hit", &"block", &"perfect", &"grab", &"super", &"burst", &"teleport", &"bounce"]:
+		print("  %s x%d" % [kind, _events.count(kind)])
+	return true
+
+
+func test_run_bracket() -> bool:
+	var run := Tournament.new(0, 1234)
+	var again := Tournament.new(0, 1234)
+	assert_eq(run.offers(), again.offers(), "offers are seeded")
+	assert_eq(run.opponent_taken.size(), 0, "first opponent has no upgrades")
+	for k in 4:
+		assert_eq(run.finish_fight(true), true, "advances")
+	assert_eq(run.picks_left, 2, "two picks before the final")
+	assert_eq(run.opponent_taken.size(), 3, "final opponent upgrades")
+	assert_eq(Upgrades.build([0, 0]).heavy_damage_pct, 140, "upgrades stack")
+	return true
