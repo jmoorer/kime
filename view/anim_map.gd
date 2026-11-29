@@ -22,7 +22,7 @@ const MOVES := {
 	"spike": [["flip_kick", 0.55, 1.33, 1.85], ["flip_kick", 0.55, 1.33, 1.85]],
 	"ren_step": [["dodge_r", 0.1, 0.5, 1.0], null],
 	"ren_burst": [["fireball", 0.9, 2.23, 3.0], null],
-	"ren_fang": [["rising", 2.45, 2.93, 3.8, 3.25], null],
+	"ren_fang": [["rising", 2.5, 2.93, 3.85, 3.4], null],
 	"ren_super": [["combo", 0.15, 0.55, 2.95, 2.4], null],
 	"mei_flicker": [null, ["dodge_r", 0.1, 0.5, 1.0]],
 	"mei_rush": [null, ["butterfly", 1.25, 1.9, 3.1, 2.7]],

@@ -26,7 +26,7 @@ void fragment() {
 		float spikes = pow(abs(cos(a * 4.0)), 14.0) * 0.7 + pow(abs(cos(a * 7.0 + 1.7)), 30.0) * 0.5;
 		v = smoothstep(0.34, 0.0, r) + spikes * smoothstep(1.0, 0.1, r);
 	} else if (shape == 1) {
-		v = smoothstep(0.2, 0.0, abs(r - 0.78));
+		v = smoothstep(0.1, 0.0, abs(r - 0.82));
 	} else {
 		v = pow(max(0.0, 1.0 - r), 2.0) * 1.4;
 	}

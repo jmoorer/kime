@@ -1,47 +1,278 @@
-extends Node3D
-## Runs the sim at a fixed 60 ticks per second, separate from rendering,
-## and positions greybox fighters from sim state. Visuals never write back.
+extends Node
+## Game flow: title, fighter select, matches, results, pause and the Tournament Run.
 
-const TICK_SEC := 1.0 / Sim.TICKS_PER_SECOND
-const MAX_TICKS_PER_FRAME := 4 ## avoid a spiral of death after a stall
+const NAMES := ["Ren", "Mei"]
+const BLURB := [
+	"All-rounder\nQ Afterimage Step · 1 Ki\nR Palm Burst (hold) · 2 Ki\nF Rising Fang · 1 Ki\nSuper: Hundred Fist Rush",
+	"Speed and rushdown\nQ Flicker · 1 Ki\nR Mirror Rush · 2 Ki\nF Needle Dive · 1 Ki\nSuper: Thousand Image Barrage",
+]
+const DIFFICULTY := ["Easy", "Normal", "Hard"]
+const HOW_TO := """GOAL  Win 2 rounds. Empty the health bar or knock your rival out of the ring.
 
-var state: GameState
-var prev_state: GameState
-var ai := AIController.new()
-var _accum := 0.0
+MOVE  WASD around your rival · tap a direction twice to dash
+ATTACK  Left click ×3 string · Right click heavy
+VARIANTS  W+heavy ring-out blow · S+heavy launcher (hold Space to chase) · A/D+heavy sweep
+AIR  Space jump, again to double jump · Space + direction air dash · S+heavy spike
+DEFEND  Hold Shift to block · Shift + direction to dodge · dodge late for a PERFECT
+THROW  E beats block · press E when grabbed to break free
+KI  Q R F techniques · Q+R super · hold C to charge
+RECOVER  Knocked off the ring? Press Space in the air to get back
 
-@onready var _fighters: Array[Node3D] = [$Fighter0, $Fighter1]
-@onready var _camera: Camera3D = $Camera3D
-@onready var _debug: Label = $HUD/Debug
+Throws beat blocks. Blocks beat strikes. Strikes beat throws."""
+
+var _match: Match
+var _sfx := Sfx.new()
+var _ui := CanvasLayer.new()
+var _page: Control
+var _run: Tournament
+var _chosen := 0
+var _rival := 1
+var _difficulty := 1
+var _mode := "versus"
+var _config := {}
+var _paused := false
 
 
 func _ready() -> void:
-	state = GameState.create(12345)
-	prev_state = state
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_sfx)
+	_ui.layer = 5
+	add_child(_ui)
+	_show_title()
 
 
-func _process(delta: float) -> void:
-	_accum += delta
-	var steps := 0
-	while _accum >= TICK_SEC and steps < MAX_TICKS_PER_FRAME:
-		var inputs: Array[InputFrame] = [KbmInput.sample(), ai.decide(state)]
-		prev_state = state
-		state = Sim.step(state, inputs)
-		_accum -= TICK_SEC
-		steps += 1
-	if steps == MAX_TICKS_PER_FRAME:
-		_accum = 0.0
-	_render(_accum / TICK_SEC)
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed(&"ui_cancel") or _match == null or _match.config.demo:
+		return
+	if _paused:
+		_resume()
+	elif _page == null:
+		_pause()
 
 
-func _render(alpha: float) -> void:
-	for i in _fighters.size():
-		var a := prev_state.fighters[i]
-		var b := state.fighters[i]
-		_fighters[i].position = Vector3(
-			lerpf(a.pos_x, b.pos_x, alpha),
-			lerpf(a.pos_y, b.pos_y, alpha),
-			lerpf(a.pos_z, b.pos_z, alpha)) * 0.001
-	var mid := (_fighters[0].position + _fighters[1].position) * 0.5
-	_camera.look_at(mid + Vector3.UP, Vector3.UP)
-	_debug.text = "tick %d  fps %d\n%s" % [state.tick, Engine.get_frames_per_second(), state.hash_hex().left(16)]
+# --- matches -----------------------------------------------------------------
+
+func _start_match(config: Dictionary) -> void:
+	if _match != null:
+		_match.queue_free()
+	_match = Match.new()
+	_match.config = config
+	_match.sfx = _sfx
+	_match.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(_match)
+	_match.finished.connect(_on_finished)
+
+
+func _demo() -> void:
+	if _match != null and _match.config.demo:
+		return
+	_start_match({"chars": [0, 1], "difficulty": 2, "seed": randi() % 100000 + 1, "demo": true})
+
+
+func _on_finished(winner: int) -> void:
+	if _match.config.demo:
+		_match.config.demo = false ## let _demo build a fresh one
+		_demo.call_deferred()
+		return
+	_match.hud.visible = false
+	if _mode == "run":
+		_after_run_fight(winner == 0)
+		return
+	var box := _new_page("YOU WIN" if winner == 0 else "YOU LOSE", 0.45)
+	_button(box, "Rematch", func() -> void:
+		_config.seed += 1
+		_play(_config))
+	_button(box, "Change fighter", _show_select.bind("versus"))
+	_button(box, "Main menu", _show_title)
+
+
+func _play(config: Dictionary) -> void:
+	_clear_page()
+	_config = config
+	_start_match(config)
+
+
+# --- pages -------------------------------------------------------------------
+
+func _clear_page() -> void:
+	if _page != null:
+		_page.queue_free()
+		_page = null
+
+
+func _new_page(title: String, shade: float = 0.35) -> VBoxContainer:
+	_clear_page()
+	_page = ColorRect.new()
+	(_page as ColorRect).color = Color(0.04, 0.02, 0.09, shade)
+	_page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ui.add_child(_page)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_page.add_child(center)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	center.add_child(box)
+	var head := Hud.label(title, 56, Color(1.0, 0.84, 0.28), 14)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(head)
+	return box
+
+
+func _text(box: Node, text: String, size: int = 20) -> Label:
+	var l := Hud.label(text, size, Color.WHITE, 6)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(l)
+	return l
+
+
+func _button(box: Node, text: String, action: Callable, width: int = 320) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(width, 50)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 22)
+	for style: String in ["normal", "hover", "pressed", "focus"]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = {"normal": Color(0.1, 0.06, 0.16, 0.88), "hover": Color(0.65, 0.14, 0.1, 0.95),
+			"pressed": Color(0.85, 0.45, 0.1), "focus": Color(0, 0, 0, 0)}[style]
+		s.border_color = Color(1.0, 0.8, 0.3)
+		s.set_border_width_all(3 if style == "focus" else 1)
+		s.set_corner_radius_all(6)
+		s.set_content_margin_all(10)
+		b.add_theme_stylebox_override(style, s)
+	b.pressed.connect(func() -> void:
+		_sfx.play("ui")
+		action.call())
+	box.add_child(b)
+	if box.find_children("*", "Button", true, false).size() == 1:
+		b.grab_focus.call_deferred()
+	return b
+
+
+func _show_title() -> void:
+	get_tree().paused = false
+	_paused = false
+	_run = null
+	_demo()
+	var box := _new_page("KIME", 0.18)
+	(box.get_child(0) as Label).add_theme_font_size_override("font_size", 130)
+	_text(box, "one strike, total focus", 22)
+	_button(box, "Tournament Run", _show_select.bind("run"))
+	_button(box, "Versus", _show_select.bind("versus"))
+	_button(box, "How to play", _show_how_to)
+
+
+func _show_how_to() -> void:
+	var box := _new_page("HOW TO PLAY", 0.75)
+	var l := _text(box, HOW_TO, 20)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_button(box, "Back", _show_title)
+
+
+func _show_select(mode: String) -> void:
+	_mode = mode
+	_demo()
+	var box := _new_page("CHOOSE YOUR FIGHTER", 0.62)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 40)
+	box.add_child(row)
+	for i in 2:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 10)
+		row.add_child(col)
+		_button(col, ("> %s <" % NAMES[i]) if _chosen == i else NAMES[i], func() -> void:
+			_chosen = i
+			_rival = 1 - i
+			_show_select(mode))
+		_text(col, BLURB[i], 18)
+		if mode == "run":
+			var probe := Tournament.new(i, 1)
+			_text(col, "Best run: %d of 5 wins" % probe.best(), 16)
+	if mode == "versus":
+		_button(box, "Rival: %s" % NAMES[_rival], func() -> void:
+			_rival = 1 - _rival
+			_show_select(mode))
+		_button(box, "Difficulty: %s" % DIFFICULTY[_difficulty], func() -> void:
+			_difficulty = (_difficulty + 1) % 3
+			_show_select(mode))
+		_button(box, "FIGHT", func() -> void:
+			_play({"chars": [_chosen, _rival], "difficulty": _difficulty,
+				"seed": randi() % 100000 + 1, "demo": false})).grab_focus.call_deferred()
+	else:
+		_button(box, "ENTER THE TOURNAMENT", func() -> void:
+			_run = Tournament.new(_chosen, randi() % 900000 + 100000)
+			_show_prefight()).grab_focus.call_deferred()
+	_button(box, "Back", _show_title)
+
+
+func _upgrade_names(ids: Array) -> String:
+	var names := ids.map(func(id: int) -> String: return Upgrades.LIST[id].name)
+	return ", ".join(names) if names.size() > 0 else "none"
+
+
+func _show_prefight() -> void:
+	_demo()
+	var box := _new_page(Tournament.ROUNDS[_run.fight].to_upper(), 0.7)
+	_text(box, "Fight %d of 5" % (_run.fight + 1), 24)
+	_text(box, "%s  vs  %s" % [NAMES[_run.fighter], NAMES[_run.opponent]], 40)
+	_text(box, "Rival difficulty: %s" % DIFFICULTY[Tournament.DIFFICULTY[_run.fight]])
+	_text(box, "Rival scrolls: %s" % _upgrade_names(_run.opponent_taken))
+	_text(box, "Your scrolls: %s" % _upgrade_names(_run.taken))
+	_button(box, "FIGHT", func() -> void:
+		var config := _run.match_config()
+		config.demo = false
+		config.title = Tournament.ROUNDS[_run.fight]
+		_play(config))
+	_button(box, "Give up", _show_title)
+
+
+func _after_run_fight(won: bool) -> void:
+	if _run.finish_fight(won):
+		_show_upgrades()
+		return
+	var champion := _run.champion()
+	var box := _new_page("TOURNAMENT CHAMPION" if champion else "RUN OVER", 0.75)
+	_text(box, "Fights won: %d of 5" % _run.fight, 30)
+	_text(box, "Scrolls: %s" % _upgrade_names(_run.taken))
+	_text(box, "Seed %d" % _run.seed_value, 16)
+	_button(box, "New run", _show_select.bind("run"))
+	_button(box, "Main menu", _show_title)
+
+
+func _show_upgrades() -> void:
+	var offers := _run.offers()
+	var box := _new_page("TRAINING", 0.78)
+	_text(box, "Pick a scroll%s" % (" (%d left)" % _run.picks_left if _run.picks_left > 1 else ""), 24)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	box.add_child(row)
+	for id: int in offers:
+		var u: Dictionary = Upgrades.LIST[id]
+		var b := _button(row, "%s%s\n\n%s" % [u.name, "  (rare)" if u.rare else "", u.text], func() -> void:
+			_run.taken.append(id)
+			_run.picks_left -= 1
+			if _run.picks_left > 0:
+				_show_upgrades()
+			else:
+				_show_prefight(), 300)
+		b.custom_minimum_size = Vector2(300, 220)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _pause() -> void:
+	_paused = true
+	get_tree().paused = true
+	_match.hud.visible = false
+	var box := _new_page("PAUSED", 0.6)
+	_button(box, "Resume", _resume)
+	var l := _text(box, HOW_TO, 16)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_button(box, "Quit to menu", _show_title)
+
+
+func _resume() -> void:
+	_paused = false
+	get_tree().paused = false
+	_match.hud.visible = true
+	_clear_page()

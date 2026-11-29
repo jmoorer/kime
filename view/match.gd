@@ -1,0 +1,369 @@
+class_name Match
+extends Node3D
+## Runs the sim at a fixed 60 ticks per second and turns state and events into
+## animation, camera, effects and sound. Never writes into the sim state.
+
+signal finished(winner: int)
+
+const TICK_SEC := 1.0 / Sim.TICKS_PER_SECOND
+const MAX_TICKS_PER_FRAME := 4 ## avoid a spiral of death after a stall
+const A := FighterState.Action
+const TECH_NAMES := [["Afterimage Step", "Palm Burst", "Rising Fang", "HUNDRED FIST RUSH"],
+	["Flicker", "Mirror Rush", "Needle Dive", "THOUSAND IMAGE BARRAGE"]]
+## limbs that leave a ribbon while attacking: clip -> [tip bone, base bone]
+const LIMBS := {
+	"jab": ["LeftHand", "LeftForeArm"], "cross": ["RightHand", "RightForeArm"],
+	"hook_r": ["RightHand", "RightForeArm"], "hook_body": ["LeftHand", "LeftForeArm"],
+	"uppercut": ["LeftHand", "LeftForeArm"], "box_upper": ["RightHand", "RightForeArm"],
+	"rising": ["RightHand", "RightForeArm"], "combo": ["LeftHand", "LeftForeArm"],
+	"roundhouse": ["LeftFoot", "LeftLeg"], "flying_kick": ["LeftFoot", "LeftLeg"],
+	"armada": ["LeftFoot", "LeftLeg"], "butterfly": ["LeftFoot", "LeftLeg"],
+	"spin_kick": ["RightFoot", "RightLeg"], "sweep": ["RightFoot", "RightLeg"],
+	"crescent": ["RightFoot", "RightLeg"], "flip_kick": ["RightFoot", "RightLeg"],
+	"mma_kick": ["RightFoot", "RightLeg"], "low_kick": ["RightFoot", "RightLeg"],
+	"knee": ["RightFoot", "RightLeg"], "knee_combo": ["RightLeg", "RightUpLeg"],
+}
+
+var config := {"chars": [0, 1], "difficulty": 1, "seed": 1, "demo": false}
+var state: GameState
+var prev_state: GameState
+var ai: Array[AIController] = []
+var sfx: Sfx
+var hud := Hud.new()
+var camera := CameraRig.new()
+var vfx := Vfx.new()
+var views: Array[FighterView] = []
+var _trails: Array = []
+var _auras: Array[CPUParticles3D] = []
+var _orbs := {}
+var _accum := 0.0
+var _clock := [0.0, 0.0]
+var _slow := 0.0
+var _ghost_timer := [0.0, 0.0]
+var _ghost_left := [0.0, 0.0]
+var _done := false
+var _stage := Stage.new()
+
+
+func _ready() -> void:
+	state = GameState.create(config.seed, config.chars, config.get("mods", []))
+	prev_state = state
+	var demo: bool = config.demo
+	for i in 2:
+		var c := AIController.new()
+		c.fighter_index = i
+		c.difficulty = config.difficulty
+		c.rng = config.seed * 31 + 17 * i + 5
+		ai.append(c)
+	add_child(_stage)
+	add_child(vfx)
+	for i in 2:
+		var v := FighterView.create(config.chars[i], i == 1 and config.chars[0] == config.chars[1])
+		add_child(v)
+		views.append(v)
+		var trail := Vfx.Trail.new()
+		trail.color = v.glow
+		add_child(trail)
+		_trails.append(trail)
+		_auras.append(_make_aura(v))
+	add_child(camera)
+	camera.orbit_demo = demo
+	hud.demo = demo
+	add_child(hud)
+	camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
+	if not demo:
+		_announce_round()
+
+
+func _make_aura(v: FighterView) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.03, 0.28, 0.03)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(v.glow, 0.8)
+	mesh.material = m
+	p.mesh = mesh
+	p.amount = 36
+	p.lifetime = 0.55
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 0.55
+	p.emission_ring_inner_radius = 0.3
+	p.emission_ring_height = 0.2
+	p.direction = Vector3.UP
+	p.spread = 4.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 4.5
+	p.gravity = Vector3.ZERO
+	p.emitting = false
+	add_child(p)
+	return p
+
+
+func _world(f: FighterState) -> Vector3:
+	return Vector3(f.pos_x, f.pos_y, f.pos_z) * 0.001
+
+
+func _announce_round() -> void:
+	var a := state.fighters[0].rounds_won
+	var b := state.fighters[1].rounds_won
+	var text := "FINAL ROUND" if a == 1 and b == 1 else "ROUND %d" % state.round_num
+	hud.announce(text, config.get("title", ""), 1.1)
+	sfx.play("gong", -4.0, 0.0)
+
+
+func _process(delta: float) -> void:
+	var scale := 1.0
+	if _slow > 0.0:
+		_slow -= delta
+		scale = 0.28
+	_accum += delta * scale
+	var steps := 0
+	while _accum >= TICK_SEC and steps < MAX_TICKS_PER_FRAME:
+		var p1: InputFrame = ai[0].decide(state) if config.demo else KbmInput.sample()
+		var inputs: Array[InputFrame] = [p1, ai[1].decide(state)]
+		prev_state = state
+		state = Sim.step(state, inputs)
+		for e in state.events:
+			_on_event(e)
+		_accum -= TICK_SEC
+		steps += 1
+	if steps == MAX_TICKS_PER_FRAME:
+		_accum = 0.0
+	_render(delta * scale, _accum / TICK_SEC)
+	if state.phase == GameState.Phase.MATCH_END and state.phase_tick > 200 and not _done:
+		_done = true
+		finished.emit(state.match_winner)
+
+
+func _render(delta: float, alpha: float) -> void:
+	var positions := []
+	var frozen := state.hitstop > 0
+	for i in 2:
+		var f := state.fighters[i]
+		var a := _world(prev_state.fighters[i])
+		var b := _world(f)
+		# teleports and round resets must not smear across the ring
+		var pos := b if a.distance_to(b) > 1.0 else a.lerp(b, alpha)
+		positions.append(pos)
+		var v := views[i]
+		var shown := pos
+		if frozen and f.action in [A.HITSTUN, A.LAUNCHED, A.BLOCKSTUN]:
+			shown += Vector3(randf_range(-0.04, 0.04), 0, randf_range(-0.04, 0.04))
+		v.position = shown
+		var facing := atan2(float(f.face_x), float(f.face_z))
+		v.rotation.y = lerp_angle(v.rotation.y, facing, 1.0 - exp(-delta * 30.0))
+		var dive: bool = f.action == A.ATTACK and Moves.get_move(f.move_id).dive and f.move_tick > 12
+		v.rotation.x = lerpf(v.rotation.x, 0.65 if dive else 0.0, 1.0 - exp(-delta * 25.0))
+		if not frozen:
+			_clock[i] += delta
+		var pose := AnimMap.pose(state, i, _clock[i])
+		v.apply(pose, 0.0 if frozen else delta, f.pos_y > 0)
+		v.update_materials(delta)
+		_update_trail(i, pose, delta)
+		var charging := f.action == A.CHARGE or (state.freeze > 0 and state.freeze_owner == i)
+		var super_move: bool = f.action == A.ATTACK and Moves.get_move(f.move_id).super
+		_auras[i].emitting = charging or super_move
+		_auras[i].position = pos
+		_ghost_timer[i] -= delta
+		_ghost_left[i] -= delta
+		var rushing: bool = f.action == A.AIRDASH or f.action == A.DASH or super_move \
+			or (f.action == A.ATTACK and (Moves.get_move(f.move_id).dive or Moves.get_move(f.move_id).name == "mei_rush"))
+		if (rushing or _ghost_left[i] > 0.0) and _ghost_timer[i] <= 0.0 and not frozen:
+			_ghost_timer[i] = 0.055
+			v.spawn_ghost(vfx, v.glow, 0.25)
+		if charging and Engine.get_process_frames() % 36 == 0:
+			sfx.play("charge", -8.0)
+	_update_orbs(delta)
+	camera.follow(positions, delta)
+	hud.update(state, delta)
+
+
+func _update_trail(i: int, pose: Dictionary, delta: float) -> void:
+	var f := state.fighters[i]
+	var trail: Vfx.Trail = _trails[i]
+	if f.action == A.ATTACK and state.hitstop == 0 and LIMBS.has(pose.clip):
+		var m := Moves.get_move(f.move_id)
+		if f.move_tick >= m.startup - 5 and f.move_tick <= m.startup + m.active + 4:
+			var bones: Array = LIMBS[pose.clip]
+			var tip := views[i].bone_position(bones[0])
+			var base := views[i].bone_position(bones[1])
+			trail.points.append([tip + (tip - base) * 0.25, base.lerp(tip, 0.3), 0.0])
+	trail.step(delta)
+
+
+func _update_orbs(delta: float) -> void:
+	for k in GameState.MAX_PROJECTILES:
+		var at := k * GameState.PROJECTILE_STRIDE
+		var live := state.projectiles[at] != 0
+		if live and not _orbs.has(k):
+			var orb := Node3D.new()
+			vfx.add_child(orb)
+			var color := views[state.projectiles[at + 1]].glow
+			var core := MeshInstance3D.new()
+			var sphere := SphereMesh.new()
+			sphere.radius = 0.28
+			sphere.height = 0.56
+			core.mesh = sphere
+			var m := ShaderMaterial.new()
+			m.shader = FighterView.GHOST
+			m.set_shader_parameter("color", color.lerp(Color.WHITE, 0.45))
+			core.material_override = m
+			orb.add_child(core)
+			var halo := MeshInstance3D.new()
+			var quad := QuadMesh.new()
+			quad.size = Vector2(1.6, 1.6)
+			halo.mesh = quad
+			var hm := ShaderMaterial.new()
+			hm.shader = Vfx.FLARE
+			hm.set_shader_parameter("color", color)
+			hm.set_shader_parameter("shape", 2)
+			halo.material_override = hm
+			orb.add_child(halo)
+			var light := OmniLight3D.new()
+			light.light_color = color
+			light.omni_range = 4.0
+			light.light_energy = 2.5
+			orb.add_child(light)
+			orb.scale = Vector3.ONE * (1.0 + state.projectiles[at + 8] / 120.0)
+			orb.position = Vector3(state.projectiles[at + 2], state.projectiles[at + 3], state.projectiles[at + 4]) * 0.001
+			_orbs[k] = orb
+		if live:
+			var orb: Node3D = _orbs[k]
+			var to := Vector3(state.projectiles[at + 2], state.projectiles[at + 3], state.projectiles[at + 4]) * 0.001
+			orb.position = orb.position.lerp(to, 1.0 - exp(-delta * 40.0))
+			if Engine.get_process_frames() % 2 == 0:
+				vfx.particles(orb.position, views[state.projectiles[at + 1]].glow, 4, 2.0,
+					Vector3(0.07, 0.07, 0.07), 0.3, 0.0, false)
+		elif _orbs.has(k):
+			vfx.hit(_orbs[k].position, Color(1.0, 0.6, 0.2), 2)
+			_orbs[k].queue_free()
+			_orbs.erase(k)
+
+
+func _on_event(e: Dictionary) -> void:
+	var who: int = e.get("who", 0)
+	var pos := Vector3(e.pos) * 0.001 if e.has("pos") else Vector3.ZERO
+	var demo: bool = config.demo
+	var quiet := -14.0 if demo else 0.0
+	match e.type:
+		&"hit":
+			var s: int = e.strength
+			var attacker := views[1 - who]
+			var color: Color = attacker.glow if e.get("tech", false) else Color(1.0, 0.78, 0.3)
+			vfx.hit(pos, color, s)
+			views[who].flash = 0.5
+			views[who].flash_color = Color.WHITE
+			camera.add_shake([0.2, 0.42, 0.75][s - 1])
+			if s >= 2:
+				camera.punch = 0.4 * (s - 1)
+				_stage.excitement = minf(1.0, _stage.excitement + 0.25 * s)
+			if s >= 3:
+				hud.lines = 0.9
+				hud.flash = 0.2
+			sfx.play(["hit_light", "hit_mid", "hit_heavy"][s - 1], quiet)
+			var f := state.fighters[who]
+			hud.combo(1 - who, f.combo_hits, f.combo_damage)
+		&"block":
+			vfx.block(pos, e.strength)
+			views[who].flash = 0.5
+			views[who].flash_color = Color(0.35, 0.65, 1.0)
+			camera.add_shake(0.12 * e.strength)
+			sfx.play("block", quiet)
+		&"perfect":
+			views[who].spawn_ghost(vfx, Color(0.6, 0.9, 1.0), 0.8)
+			vfx.quad(pos + Vector3.UP, Color(0.5, 0.85, 1.0), 1, 0.4, 4.0, 0.4)
+			_ghost_left[who] = 0.35
+			hud.dim = 0.6
+			_slow = 0.3
+			hud.announce("PERFECT", "", 0.35, Color(0.55, 0.9, 1.0))
+			sfx.play("perfect", quiet)
+		&"swing":
+			var m := Moves.get_move(Moves.id_of(e.move))
+			var tech: int = Moves.TECHS[state.fighters[who].char_id].find(e.move)
+			if tech >= 0:
+				views[who].flash = 0.8
+				views[who].flash_color = views[who].glow
+				vfx.quad(_world(state.fighters[who]) + Vector3.UP, views[who].glow, 2, 0.6, 3.0, 0.3)
+				if not demo:
+					hud.announce("", TECH_NAMES[state.fighters[who].char_id][tech], 0.6)
+			sfx.play("whoosh_heavy" if m.heavy or m.tech else "whoosh", quiet - 4.0, 0.15)
+		&"super":
+			camera.close_up(who, Sim.SUPER_FREEZE / 60.0 + 0.15)
+			hud.dim = 1.2
+			hud.lines = 1.4
+			hud.announce(TECH_NAMES[state.fighters[who].char_id][3], "", 0.7, views[who].glow.lightened(0.35))
+			vfx.pillar(_world(state.fighters[who]), views[who].glow)
+			_stage.excitement = 1.0
+			sfx.play("super", quiet)
+		&"burst":
+			vfx.quad(_world(state.fighters[who]) + Vector3.UP * 1.1, views[who].glow, 0, 0.6, 2.5, 0.25)
+			camera.add_shake(0.3)
+			sfx.play("burst", quiet)
+		&"teleport":
+			views[who].spawn_ghost(vfx, views[who].glow, 0.6)
+			vfx.quad(Vector3(e.from) * 0.001 + Vector3.UP, views[who].glow, 0, 0.5, 2.0, 0.2)
+			_ghost_left[who] = 0.2
+			sfx.play("teleport", quiet)
+		&"dash", &"dodge":
+			vfx.dust(_world(state.fighters[who]), 8)
+			sfx.play("dash", quiet - 4.0)
+		&"airdash", &"double_jump", &"recover":
+			var at := _world(state.fighters[who])
+			vfx.quad(at + Vector3.UP * 0.4, Color(0.85, 0.95, 1.0), 1, 0.3, 2.0, 0.25, true)
+			sfx.play("dash" if e.type == &"airdash" else "jump", quiet)
+		&"jump":
+			vfx.dust(_world(state.fighters[who]), 8)
+			sfx.play("jump", quiet - 3.0)
+		&"land":
+			vfx.dust(pos, 7, 2.0)
+			sfx.play("land", quiet - 5.0)
+		&"knockdown":
+			vfx.shockwave(pos, Color(0.95, 0.85, 0.7), 2.6)
+			camera.add_shake(0.35)
+			sfx.play("thud", quiet)
+		&"bounce":
+			vfx.crater(pos, 1.5)
+			vfx.shockwave(pos, Color(1.0, 0.85, 0.5), 4.0)
+			camera.add_shake(0.65)
+			sfx.play("thud", quiet + 2.0)
+		&"grab":
+			sfx.play("block", quiet)
+		&"throw_try":
+			sfx.play("whoosh", quiet - 6.0)
+		&"throw_tech":
+			vfx.block(pos, 3)
+			hud.announce("", "THROW BREAK", 0.5)
+			sfx.play("perfect", quiet - 3.0)
+		&"no_ki":
+			if who == 0 and not demo:
+				hud.announce("", "not enough Ki", 0.35)
+				sfx.play("no_ki")
+		&"fight":
+			if not demo:
+				hud.announce("FIGHT!", "", 0.45)
+				sfx.play("gong", -2.0)
+		&"round_start":
+			camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
+			if not demo:
+				_announce_round()
+		&"round_end":
+			_slow = 1.1
+			camera.add_shake(0.8)
+			hud.flash = 0.45
+			hud.lines = 1.0
+			_stage.excitement = 1.0
+			if e.who != 2:
+				camera.close_up(1 - e.who, 1.2)
+			var title: String = ["K.O.", "RING OUT!", "TIME"][e.reason]
+			var sub := "DRAW"
+			if e.who != 2:
+				sub = "You take the round" if e.who == 0 else "Rival takes the round"
+			hud.announce(title, sub, 1.4)
+			sfx.play("ko", quiet)
+		&"match_end":
+			camera.close_up(e.who, 3.5)
+			hud.announce("VICTORY" if e.who == 0 else "DEFEAT", "", 2.2)

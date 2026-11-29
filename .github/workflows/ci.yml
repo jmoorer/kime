@@ -44,6 +44,10 @@ jobs:
         timeout-minutes: 5
         run: godot --headless --path . --script res://tests/test_runner.gd
 
+      - name: Menu and Tournament Run flow
+        timeout-minutes: 5
+        run: godot --headless --path . --fixed-fps 60 --script res://tests/flow_runner.gd
+
       - name: Export web build
         run: |
           mkdir -p build/web

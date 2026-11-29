@@ -78,10 +78,10 @@ func _add_headband(color: Color) -> void:
 	for k in 2:
 		var tail := MeshInstance3D.new()
 		var box := BoxMesh.new()
-		box.size = Vector3(0.035, 0.012, 0.3)
+		box.size = Vector3(0.03, 0.01, 0.17)
 		tail.mesh = box
 		tail.material_override = mat
-		tail.position = Vector3(-0.04 + 0.08 * k, 0.09 - 0.04 * k, -0.24)
+		tail.position = Vector3(-0.04 + 0.08 * k, 0.095 - 0.035 * k, -0.17)
 		tail.rotation = Vector3(-0.35 - 0.2 * k, 0.25 - 0.5 * k, 0)
 		attach.add_child(tail)
 

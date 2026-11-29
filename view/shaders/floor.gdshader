@@ -1,6 +1,6 @@
 shader_type spatial;
 
-uniform vec4 stone : source_color = vec4(0.78, 0.72, 0.62, 1.0);
+uniform vec4 stone : source_color = vec4(0.62, 0.56, 0.5, 1.0);
 uniform vec4 groove : source_color = vec4(0.35, 0.29, 0.25, 1.0);
 uniform vec4 accent : source_color = vec4(0.75, 0.18, 0.12, 1.0);
 uniform float half_size = 6.0;

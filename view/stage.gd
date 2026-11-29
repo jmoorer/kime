@@ -15,6 +15,7 @@ func _ready() -> void:
 	_ring()
 	_grounds()
 	_crowd()
+	_merge_static()
 
 
 func _process(delta: float) -> void:
@@ -36,11 +37,11 @@ func _environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.55, 0.72)
-	env.ambient_light_energy = 0.6
+	env.ambient_light_energy = 0.45
 	env.glow_enabled = true
-	env.glow_intensity = 0.7
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 0.95
+	env.glow_intensity = 0.45
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.05
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.9, 0.62, 0.5)
 	env.fog_density = 0.006
@@ -51,7 +52,7 @@ func _environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42, 35, 0)
 	sun.light_color = Color(1.0, 0.9, 0.76)
-	sun.light_energy = 1.15
+	sun.light_energy = 0.78
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 45.0
 	add_child(sun)
@@ -101,6 +102,27 @@ func _cyl(top: float, bottom: float, height: float, pos: Vector3, color: Color,
 	c.radial_segments = sides
 	c.rings = 1
 	return _mesh(c, pos, mat(color), parent)
+
+
+## Bakes the hundreds of scenery meshes into one per material to keep draw calls low on web.
+func _merge_static() -> void:
+	var tools := {}
+	var nodes := find_children("*", "MeshInstance3D", true, false)
+	for node: MeshInstance3D in nodes:
+		var m := node.material_override
+		if not m is StandardMaterial3D:
+			continue
+		if not tools.has(m):
+			tools[m] = SurfaceTool.new()
+		var xf := node.transform
+		var parent := node.get_parent() as Node3D
+		while parent != self:
+			xf = parent.transform * xf
+			parent = parent.get_parent() as Node3D
+		(tools[m] as SurfaceTool).append_from(node.mesh, 0, xf)
+		node.free()
+	for m: Material in tools:
+		_mesh((tools[m] as SurfaceTool).commit(), Vector3.ZERO, m)
 
 
 func _ring() -> void:
@@ -220,8 +242,8 @@ func _crowd() -> void:
 			var t := seats[k]
 			t.origin.y += 0.58 * layer
 			mm.set_instance_transform(k, t)
-			var c := Color.from_hsv(rng.randf(), 0.55, 0.75) if layer == 0 \
-				else Color.from_hsv(0.07, rng.randf_range(0.3, 0.65), rng.randf_range(0.5, 0.95))
+			var c := Color.from_hsv(rng.randf(), 0.5, 0.45) if layer == 0 \
+				else Color.from_hsv(0.07, rng.randf_range(0.35, 0.65), rng.randf_range(0.3, 0.65))
 			mm.set_instance_color(k, c)
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm

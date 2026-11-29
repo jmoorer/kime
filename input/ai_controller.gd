@@ -197,7 +197,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 		_press(dir, 14)
 		return
 
-	if me.ki >= 300 and dist < 3200 and seen.action != A.BLOCK and _roll(40):
+	if me.ki >= 300 and dist < 3200 and seen.action != A.BLOCK and not opp.airborne() and _roll(40):
 		_press(I.TECH_1 | I.TECH_2, 20)
 		return
 	if opp.action in [A.KNOCKDOWN, A.GETUP]:

@@ -76,18 +76,18 @@ func particles(pos: Vector3, color: Color, count: int, speed: float, size: Vecto
 func hit(pos: Vector3, color: Color, strength: int) -> void:
 	var k := float(strength)
 	quad(pos, color, 0, 0.5 * k, 0.9 + 0.75 * k, 0.1 + 0.05 * k)
-	quad(pos, color, 2, 0.8 * k, 0.4, 0.16)
+	quad(pos, color, 2, 0.55 * k, 0.3, 0.12)
 	particles(pos, color.lerp(Color.WHITE, 0.4), 8 + strength * 9, 4.0 + 3.5 * k,
 		Vector3(0.025, 0.2 + 0.07 * k, 0.025), 0.2 + 0.07 * k)
 	if strength >= 2:
-		quad(pos, color, 1, 0.3, 1.4 + k, 0.24)
+		quad(pos, color, 1, 0.3, 0.8 + k * 0.7, 0.2)
 	if strength >= 3:
 		quad(pos, Color.WHITE, 1, 0.2, 7.0, 0.4)
 		particles(pos, color, 20, 7.0, Vector3(0.1, 0.1, 0.1), 0.7, -12.0, false)
 	var light := OmniLight3D.new()
 	light.light_color = color
 	light.omni_range = 3.0 + k
-	light.light_energy = 1.5 * k
+	light.light_energy = 0.8 * k
 	add_child(light)
 	light.position = pos
 	var tween := light.create_tween()
