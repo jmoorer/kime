@@ -24,7 +24,7 @@ Tournament Run (5 fights, pick a scroll after each win) or Versus against the AI
 | Left / right click, or V / B | Light string / heavy (+W ring-out blow, +S launcher, +A or D sweep) |
 | Space | Jump, double jump, air dash with a direction, recover when knocked away |
 | Shift, + direction | Block, dodge |
-| E | Throw, or break a throw |
+| E, + direction | Throw (+W hurl, +S slam, +A or D swing left or right), or break a throw |
 | Q R F, Q+R | Techniques, super |
 | C (hold) | Charge Ki |
 | Esc | Pause |
@@ -39,7 +39,7 @@ Two players on one keyboard, from **Hotseat test** on the title screen. A side c
 | J / K | Light string / heavy |
 | L | Jump |
 | Right Shift, + direction | Block, dodge |
-| P | Throw, or break a throw |
+| P, + arrow | Throw (+Up hurl, +Down slam, +Left or Right swing), or break a throw |
 | U I O, U+I | Techniques, super |
 | M (hold) | Charge Ki |
 

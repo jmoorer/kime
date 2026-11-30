@@ -14,7 +14,7 @@ ATTACK  Left click or V ×3 string · Right click or B heavy
 VARIANTS  W+heavy ring-out blow · S+heavy launcher (hold Space to chase) · A/D+heavy sweep
 AIR  Space jump, again to double jump · Space + direction air dash · S+heavy spike
 DEFEND  Hold Shift to block · Shift + direction to dodge · dodge late for a PERFECT
-THROW  E beats block · press E when grabbed to break free
+THROW  E beats block · W, S, A or D with E: hurl, slam, swing left or right · press E when grabbed to break free
 KI  Q R F techniques · Q+R super · hold C to charge
 RECOVER  Knocked off the ring? Press Space in the air to get back
 

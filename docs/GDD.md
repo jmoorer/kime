@@ -76,7 +76,16 @@ All timing is in **ticks at a fixed 60 ticks per second**. Numbers are starting 
 | Air light ×2 | 5 / 3 / 8 | 25 | |
 | Air heavy | 10 / 4 / 14 | 55 | |
 | Air S + Heavy (spike) | 14 / 4 / 18 | 60 | Ground bounce, once per combo |
-| Throw (E) | 5 / 2 / 25 on a miss | 120 | Beats block. Throw tech window is 8 ticks: press E as well to break it |
+| Throw (E, any direction) | 5 / 2 / 25 on a miss | see below | Beats block. Throw tech window is 10 ticks: press E as well to break it |
+
+**Directional throws** (same layout for every fighter). The direction is read when the throw starts. One E press breaks any of them.
+
+| Input | Throw | Damage | Result |
+|---|---|---|---|
+| E | Shoulder toss | 120 | Over the shoulder, switches sides |
+| W + E | Forward hurl | 100 | Long knockback, ring-out tool |
+| S + E | Slam | 150 | Straight down, stays close |
+| A + E / D + E | Side swing left / right | 110 | Tossed to that side. No auto-aim |
 
 ### 5.3 Defense
 - **Block:** hold Shift. Blocks all strikes from the front 180°. Moving while blocking walks at 50% speed. Blockstun is 8 ticks for lights and 12 for heavies. Throws beat block.
@@ -99,10 +108,12 @@ All timing is in **ticks at a fixed 60 ticks per second**. Numbers are starting 
 ### 5.6 Techniques
 - Each fighter has **3 techniques (Q/R/F) and 1 super.** Their costs vary by fighter.
 - Techniques can be cancelled out of any hit, as long as you have enough Ki.
+- **Charged ki:** holding a chargeable technique's key delays its release. Palm Burst holds up to 60 ticks for up to +80% damage (130 → 234), and the orb grows and flies faster. A hit during the charge cancels it, and the Ki stays spent.
 - **Super:** a 30-tick flash freezes the whole sim except for the attacker's startup. Then comes a short cinematic camera of at most 2 seconds, and the super is fully blockable if the opponent blocked before the flash. Supers can scorch or crater the ground decal, but there is no stage geometry damage.
 
 ### 5.7 Ring-out **[C: selected stages only]**
 - Ring-out stages have a raised ring with a marked edge. **Touching the ground outside the ring loses the round immediately.**
+- The Tournament Ring is 18 m a side.
 - A fighter knocked past the edge while airborne can still double jump or air dash back. This recovery play is the Smash influence.
 - Stages without ring-outs have walls. A fighter knocked into a wall bounces once (wall splat), which opens a short combo extension.
 

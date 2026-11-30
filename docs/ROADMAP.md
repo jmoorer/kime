@@ -15,7 +15,7 @@ The fight-feel step and the technique pool (both added 2026-11-30) add a rough *
 
 ## Fight feel (before the M2 gate, about 2–3 weeks)
 Added 2026-11-30, from the Serpent X prototype. Spec: [fight feel](superpowers/specs/2026-11-30-fight-feel-design.md). Plan: [tasks](superpowers/plans/2026-11-30-fight-feel.md).
-- [ ] 18 m ring, longer and stronger charged Palm Burst with effects, four directional throws
+- [x] 18 m ring, longer and stronger charged Palm Burst with effects, four directional throws
 - **Done when:** the plan's tests pass and the web build holds 60 fps. The M2 playtest gate then runs on this build.
 
 ## M2: Playable core loop (weeks 7–12)
