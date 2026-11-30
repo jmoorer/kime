@@ -12,7 +12,8 @@ const DEFAULTS := {
 	"air": false, "heavy": false, "tech": false, "cost": 0, "lunge": 0, "chain_light": "",
 	"chain_heavy": false, "cancel_tech": true, "hits": 1, "hit_every": 0,
 	"finisher": "", "projectile": false, "teleport": "", "rise": 0, "dive": false,
-	"invuln": 0, "super": false, "launcher": false, "charge": false, "armor": 0,
+	"invuln": 0, "super": false, "launcher": false, "armor": 0,
+	"charge": 0, "charge_pct": 0, ## max hold ticks (0 = not chargeable), extra damage at full
 }
 
 const TABLE := [
@@ -49,7 +50,7 @@ const TABLE := [
 		"teleport": "side", "invuln": 14},
 	{"name": "ren_burst", "tech": true, "cost": 200, "startup": 22, "active": 1, "recovery": 24,
 		"damage": 130, "hitstun": 34, "blockstun": 18, "hitstop": 9, "kb": 190, "knockdown": 110,
-		"projectile": true, "charge": true, "juggle": 4, "r": 380},
+		"projectile": true, "charge": 60, "charge_pct": 80, "juggle": 4, "r": 380},
 	{"name": "ren_fang", "tech": true, "cost": 100, "startup": 6, "active": 14, "recovery": 24,
 		"damage": 100, "hitstun": 40, "blockstun": 14, "hitstop": 10, "launch": 165, "kb": 15,
 		"rise": 160, "invuln": 10, "reach": 800, "y": 1500, "r": 600, "juggle": 3},

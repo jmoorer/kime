@@ -226,7 +226,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 				_hold(0, 1)
 				_press(I.FORWARD, 12)
 			&"charge": _hold(I.CHARGE, 45)
-			&"zone": _press(I.TECH_2, 40 if me.char_id == 0 else 20)
+			&"zone": _zone(me)
 			&"circle": _hold(strafe, 20)
 	elif dist > 1700:
 		match _pick({&"walk": 40, &"dash": 20, &"jump": 15, &"circle": 15, &"poke": 10,
@@ -266,6 +266,16 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 				_hold(0, 1)
 				_press(I.BACK, 12)
 			&"circle": _hold(strafe, 14)
+
+
+## Ranged tech. Ren above Easy holds the key to charge the orb.
+func _zone(me: FighterState) -> void:
+	if me.char_id != 0:
+		_press(I.TECH_2, 20)
+	elif difficulty == Difficulty.EASY:
+		_press(I.TECH_2, 40)
+	else:
+		_hold(I.TECH_2, 50 if difficulty == Difficulty.NORMAL else 90)
 
 
 func edge_of(f: FighterState) -> int:

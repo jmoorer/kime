@@ -608,3 +608,50 @@ func test_ring_size_and_ring_out_reach() -> bool:
 	assert_eq(s.phase, GameState.Phase.FIGHT, "no ring out from the centre")
 	assert_eq(s.fighters[1].health < 1000, true, "centre heavy connected")
 	return true
+
+
+## Presses R, keeps holding for `hold` ticks, then lets the orb fly.
+func _burst(hold: int) -> GameState:
+	var s := _fight(4000)
+	s.fighters[0].ki = 200
+	s = _go(s, I.TECH_2, 0, 1 + hold)
+	return _go(s, 0, 0, 150)
+
+
+func test_palm_burst_charge() -> bool:
+	assert_eq(_burst(0).fighters[1].health, 870, "tapped damage")
+	_events.clear()
+	var s := _fight(4000)
+	s.fighters[0].ki = 200
+	s = _go(s, I.TECH_2, 0, 120)
+	s = _go(s, 0, 0, 150)
+	assert_eq(s.fighters[1].health, 766, "full charge damage")
+	assert_eq(_events.count(&"charge_full"), 1, "full charge announced once")
+	var half := _burst(45).fighters[1].health
+	assert_eq(half < 870 and half > 766, true, "partial charge in between (%d)" % half)
+	return true
+
+
+func test_charge_interrupted_and_reset() -> bool:
+	var s := _fight()
+	s.fighters[0].ki = 200
+	s = _go(s, I.TECH_2, 0, 30)
+	s = _go(s, I.TECH_2, I.LIGHT)
+	s = _go(s, I.TECH_2, 0, 60)
+	assert_eq(_events.has(&"burst"), false, "hit cancels the orb")
+	assert_eq(s.fighters[0].ki < 100, true, "ki stays spent")
+	s.fighters[0].charge_held = 40
+	s.fighters[1].health = 0
+	s = _go(s, 0, 0, Sim.ROUND_END_TICKS + 60)
+	assert_eq(s.fighters[0].charge_held, 0, "new round starts uncharged")
+	return true
+
+
+func test_ai_charges_by_difficulty() -> bool:
+	for d: int in [0, 1, 2]:
+		var ai := AIController.new()
+		ai.difficulty = d
+		ai._zone(GameState.create(1).fighters[0])
+		assert_eq(ai._plan.count(I.TECH_2), [1, 50, 90][d], "hold ticks at difficulty %d" % d)
+	return true
+

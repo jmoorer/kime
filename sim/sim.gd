@@ -43,6 +43,7 @@ const SUPER_FREEZE := 40
 
 const DIRS := I.FORWARD | I.BACK | I.LEFT | I.RIGHT
 const BUFFERED := I.LIGHT | I.HEAVY | I.JUMP | I.THROW | I.TECH_1 | I.TECH_2 | I.TECH_3
+const TECH_BUTTONS: Array[int] = [I.TECH_1, I.TECH_2, I.TECH_3]
 
 
 static func step(prev: GameState, inputs: Array[InputFrame]) -> GameState:
@@ -369,7 +370,7 @@ static func _try_actions(s: GameState, i: int, input: InputFrame) -> bool:
 		_start_move(s, i, techs[3])
 		return true
 	for t in 3:
-		var mask: int = [I.TECH_1, I.TECH_2, I.TECH_3][t]
+		var mask := TECH_BUTTONS[t]
 		if f.buf & mask == 0:
 			continue
 		var m := Moves.get_move(Moves.id_of(techs[t]))
@@ -493,8 +494,11 @@ static func _control_attack(s: GameState, i: int, input: InputFrame) -> void:
 	if t < m.startup and (m.track or m.super or t < m.startup / 2):
 		_face(f, opp)
 
-	if m.charge and t == m.startup - 6 and input.held(I.TECH_2) and f.charge_held < 45:
+	if m.charge > 0 and t == m.startup - 6 and input.held(tech_button(f.char_id, m.name)) \
+			and f.charge_held < m.charge:
 		f.charge_held += 1
+		if f.charge_held == m.charge:
+			s.events.append({"type": &"charge_full", "who": i})
 		return
 
 	if m.teleport != "" and t == m.startup:
@@ -534,6 +538,11 @@ static func _control_attack(s: GameState, i: int, input: InputFrame) -> void:
 		_enter(f, A.AIR if f.airborne() else A.IDLE)
 	elif m.dive and f.move_tick >= m.startup + m.active:
 		_enter(f, A.AIR)
+
+
+## The key that starts a technique, so holding that same key charges it.
+static func tech_button(char_id: int, move_name: String) -> int:
+	return TECH_BUTTONS[Moves.TECHS[char_id].find(move_name)]
 
 
 static func _teleport(s: GameState, i: int, kind: String, input: InputFrame) -> void:
@@ -954,16 +963,17 @@ static func _spawn_projectile(s: GameState, i: int, m: Dictionary) -> void:
 		if s.projectiles[at] != 0:
 			continue
 		var d := maxi(1, _dist(f, opp))
+		var bonus: int = m.damage * m.charge_pct * f.charge_held / (100 * m.charge) if m.charge > 0 else 0
 		var values := [1, i, f.pos_x + f.face_x * 800 / 1000, f.pos_y + 1100,
 			f.pos_z + f.face_z * 800 / 1000, f.face_x * (170 + f.charge_held) / 1000,
-			f.face_z * (170 + f.charge_held) / 1000, mini(100, d / 60 + 60), f.charge_held * 2]
+			f.face_z * (170 + f.charge_held) / 1000, mini(100, d / 60 + 60), bonus]
 		for v in stride:
 			s.projectiles[at + v] = values[v]
 		s.events.append({"type": &"burst", "who": i})
 		return
 
 
-## A charged orb grows with the charge stored in its damage slot.
+## A charged orb grows with the bonus damage stored in its last slot.
 static func projectile_radius(s: GameState, k: int) -> int:
 	return Moves.get_move(Moves.id_of("ren_burst")).r \
 		+ s.projectiles[k * GameState.PROJECTILE_STRIDE + 8] * 3
