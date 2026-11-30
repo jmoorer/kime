@@ -9,6 +9,8 @@ var cine_focus := -1 ## fighter index to close up on
 var cine_time := 0.0
 var cine_length := 0.0
 var orbit_demo := false
+var side_view := false ## hotseat: both players watch from the side
+var _side := Vector3.BACK ## which way the side camera stands off the fighters
 var _yaw := 0.0
 var _focus := Vector3(0, 1, 0)
 var _pos := Vector3(0, 3, 6)
@@ -36,6 +38,9 @@ func snap(a: Vector3, b: Vector3) -> void:
 	var d := b - a
 	_yaw = atan2(d.x, d.z)
 	cine_time = 0.0
+	# each round starts with the first fighter on the left
+	if Vector2(d.x, d.z).length() > 0.1:
+		_side = Vector3(d.x, 0, d.z).normalized().cross(Vector3.UP)
 	follow([a, b], 100.0)
 
 
@@ -58,6 +63,15 @@ func follow(p: Array, delta: float) -> void:
 	look.y = maxf(look.y, -0.5) * 0.7 + 1.05
 	var fov_want := 62.0
 
+	if side_view:
+		if sep > 0.4:
+			var across := flat.normalized().cross(Vector3.UP)
+			# take the nearer of the two sides, so crossing fighters never flip the view
+			_side = across if across.dot(_side) >= 0.0 else -across
+		var mid := (a + b) * 0.5
+		mid.y = maxf(mid.y, 0.0)
+		want = mid + _side * (4.6 + sep * 0.6 + height * 0.5) + Vector3.UP * (1.9 + sep * 0.1 + height * 0.2)
+		look = mid + Vector3.UP * 1.0
 	if orbit_demo:
 		var angle := _clock * 0.18
 		var mid := (a + b) * 0.5

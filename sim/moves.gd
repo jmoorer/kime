@@ -1,8 +1,9 @@
 class_name Moves
 extends RefCounted
 ## Every move's frame data (GDD §5). Ticks at 60/s, distances mm, speeds mm/tick.
-## Hitboxes are authored here, never read from bones: a sphere reaching `reach`
-## forward at height `y`, radius `r`, live during the active window.
+## Hitboxes are authored here, never read from bones. `boxes` holds one entry per
+## active tick, each a list of [forward, height, radius] spheres. A move that does
+## not author it gets two spheres from the `reach`, `y` and `r` shorthand.
 
 const DEFAULTS := {
 	"startup": 6, "active": 3, "recovery": 10, "damage": 0, "hitstun": 18, "blockstun": 8,
@@ -48,7 +49,7 @@ const TABLE := [
 		"teleport": "side", "invuln": 14},
 	{"name": "ren_burst", "tech": true, "cost": 200, "startup": 22, "active": 1, "recovery": 24,
 		"damage": 130, "hitstun": 34, "blockstun": 18, "hitstop": 9, "kb": 190, "knockdown": 110,
-		"projectile": true, "charge": true, "juggle": 4},
+		"projectile": true, "charge": true, "juggle": 4, "r": 380},
 	{"name": "ren_fang", "tech": true, "cost": 100, "startup": 6, "active": 14, "recovery": 24,
 		"damage": 100, "hitstun": 40, "blockstun": 14, "hitstop": 10, "launch": 165, "kb": 15,
 		"rise": 160, "invuln": 10, "reach": 800, "y": 1500, "r": 600, "juggle": 3},
@@ -90,7 +91,18 @@ static var _ids: Dictionary = _build_ids()
 static func _build() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for m: Dictionary in TABLE:
-		out.append(m.merged(DEFAULTS))
+		var move := m.merged(DEFAULTS)
+		if not move.has("boxes"):
+			move.boxes = _default_boxes(move)
+		out.append(move)
+	return out
+
+
+## Expands the reach/y/r shorthand into one list of spheres per active tick.
+static func _default_boxes(m: Dictionary) -> Array:
+	var out := []
+	for tick in m.active:
+		out.append([[m.reach * 550 / 1000, m.y, m.r], [m.reach, m.y, m.r]])
 	return out
 
 

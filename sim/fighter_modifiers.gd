@@ -17,3 +17,11 @@ var start_round_ki: int = 0
 var max_health_bonus: int = 0
 var light_fourth_hit: int = 0
 var launcher_armor: int = 0
+
+## Event hooks (GDD §8.1), empty by default. Called as hook.call(state, fighter_index).
+## A hook may only write to the state, and anything it remembers must be a state
+## field listed in FIELDS, or save/load and rollback will diverge.
+var on_round_start := Callable() ## each fighter, when the intro ends
+var on_perfect_dodge := Callable() ## the dodger, once per dodge
+var on_launcher_hit := Callable() ## the attacker, when a launcher lands unblocked
+var on_ring_out_knockback := Callable() ## the attacker, when their victim is knocked past the edge

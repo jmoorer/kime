@@ -10,7 +10,7 @@ const DIFFICULTY := ["Easy", "Normal", "Hard"]
 const HOW_TO := """GOAL  Win 2 rounds. Empty the health bar or knock your rival out of the ring.
 
 MOVE  WASD around your rival · tap a direction twice to dash
-ATTACK  Left click ×3 string · Right click heavy
+ATTACK  Left click or V ×3 string · Right click or B heavy
 VARIANTS  W+heavy ring-out blow · S+heavy launcher (hold Space to chase) · A/D+heavy sweep
 AIR  Space jump, again to double jump · Space + direction air dash · S+heavy spike
 DEFEND  Hold Shift to block · Shift + direction to dodge · dodge late for a PERFECT
@@ -19,6 +19,8 @@ KI  Q R F techniques · Q+R super · hold C to charge
 RECOVER  Knocked off the ring? Press Space in the air to get back
 
 Throws beat blocks. Blocks beat strikes. Strikes beat throws."""
+const HOTSEAT_HELP := """PLAYER 2  Arrows move · J light · K heavy · L jump · Right Shift block
+P throw · U I O techniques · U+I super · M charge"""
 
 var _match: Match
 var _sfx := Sfx.new()
@@ -84,11 +86,14 @@ func _on_finished(winner: int) -> void:
 	if _mode == "run":
 		_after_run_fight(winner == 0)
 		return
-	var box := _new_page("YOU WIN" if winner == 0 else "YOU LOSE", 0.45)
+	var title := "YOU WIN" if winner == 0 else "YOU LOSE"
+	if _mode == "hotseat":
+		title = "PLAYER %d WINS" % (winner + 1)
+	var box := _new_page(title, 0.45)
 	_button(box, "Rematch", func() -> void:
 		_config.seed += 1
 		_play(_config))
-	_button(box, "Change fighter", _show_select.bind("versus"))
+	_button(box, "Change fighter", _show_select.bind(_mode))
 	_button(box, "Main menu", _show_title)
 
 
@@ -165,6 +170,8 @@ func _show_title() -> void:
 	_text(box, "one strike, total focus", 22)
 	_button(box, "Tournament Run", _show_select.bind("run"))
 	_button(box, "Versus", _show_select.bind("versus"))
+	# local versus is post-beta (BETA_SCOPE); this is for the M1 feel test
+	_button(box, "Hotseat test", _show_select.bind("hotseat"))
 	_button(box, "How to play", _show_how_to)
 
 
@@ -205,6 +212,14 @@ func _show_select(mode: String) -> void:
 		_button(box, "FIGHT", func() -> void:
 			_play({"chars": [_chosen, _rival], "difficulty": _difficulty,
 				"seed": randi() % 100000 + 1, "demo": false})).grab_focus.call_deferred()
+	elif mode == "hotseat":
+		_button(box, "Player 2: %s" % NAMES[_rival], func() -> void:
+			_rival = 1 - _rival
+			_show_select(mode))
+		_text(box, HOTSEAT_HELP, 16)
+		_button(box, "FIGHT", func() -> void:
+			_play({"chars": [_chosen, _rival], "difficulty": _difficulty,
+				"seed": randi() % 100000 + 1, "demo": false, "hotseat": true})).grab_focus.call_deferred()
 	else:
 		_button(box, "ENTER THE TOURNAMENT", func() -> void:
 			_run = Tournament.new(_chosen, randi() % 900000 + 100000)
@@ -272,7 +287,10 @@ func _pause() -> void:
 	_match.hud.visible = false
 	var box := _new_page("PAUSED", 0.6)
 	_button(box, "Resume", _resume)
-	var l := _text(box, HOW_TO, 16)
+	var help := HOW_TO
+	if _match.config.get("hotseat", false):
+		help += "\n\n" + HOTSEAT_HELP
+	var l := _text(box, help, 16)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_button(box, "Quit to menu", _show_title)
 

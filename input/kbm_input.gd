@@ -19,10 +19,12 @@ const ACTIONS := {
 }
 
 
-static func sample() -> InputFrame:
+## Player 0 reads the actions above, player 1 the same names with a `p2_` prefix.
+static func sample(player: int = 0) -> InputFrame:
 	var b := 0
 	for action: StringName in ACTIONS:
+		var bound := action if player == 0 else StringName("p2_" + action)
 		# just_pressed catches clicks shorter than one frame
-		if Input.is_action_pressed(action) or Input.is_action_just_pressed(action):
+		if Input.is_action_pressed(bound) or Input.is_action_just_pressed(bound):
 			b |= ACTIONS[action]
 	return InputFrame.new(b)

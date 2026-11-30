@@ -60,6 +60,8 @@ static func step(prev: GameState, inputs: Array[InputFrame]) -> GameState:
 			if s.phase_tick >= INTRO_TICKS:
 				_set_phase(s, P.FIGHT)
 				s.events.append({"type": &"fight"})
+				for i in 2:
+					_hook(s, i, s.mods[i].on_round_start)
 			return s
 		P.ROUND_END, P.MATCH_END:
 			if s.hitstop > 0:
@@ -104,6 +106,11 @@ static func reset_fighter(s: GameState, i: int) -> void:
 
 static func max_health(s: GameState, i: int) -> int:
 	return FighterState.MAX_HEALTH + s.mods[i].max_health_bonus
+
+
+static func _hook(s: GameState, i: int, hook: Callable) -> void:
+	if hook.is_valid():
+		hook.call(s, i)
 
 
 static func _set_phase(s: GameState, phase: int) -> void:
@@ -660,6 +667,9 @@ static func _physics(s: GameState, i: int) -> void:
 	if f.pos_y < 0 and not was_inside and _inside(f.pos_x, f.pos_z):
 		f.pos_x -= f.vel_x
 		f.pos_z -= f.vel_z
+	if s.phase == P.FIGHT and was_inside and not _inside(f.pos_x, f.pos_z) \
+			and f.action in [A.HITSTUN, A.LAUNCHED]:
+		_hook(s, 1 - i, s.mods[1 - i].on_ring_out_knockback)
 	var floor_y := 0 if _inside(f.pos_x, f.pos_z) else OUT_FLOOR
 
 	if f.pos_y > floor_y or f.vel_y > 0:
@@ -751,14 +761,30 @@ static func _hittable(f: FighterState) -> bool:
 	return not (f.action == A.LAUNCHED and f.juggle >= JUGGLE_LIMIT)
 
 
+## The move tick that hit resolution looks at: the one _control_attack just ran.
+static func attack_tick(att: FighterState) -> int:
+	return att.move_tick - 1
+
+
+## World spheres (x, y, z, radius) of move `m` on move tick `tick`. Empty outside the
+## active window. The debug view draws these, so it cannot drift from hit tests.
+static func attack_spheres(att: FighterState, m: Dictionary, tick: int,
+		slack: int = 0) -> Array[Vector4i]:
+	var out: Array[Vector4i] = []
+	var index: int = tick - m.startup
+	if index < 0 or index >= m.boxes.size():
+		return out
+	for box: Array in m.boxes[index]:
+		out.append(Vector4i(att.pos_x + att.face_x * box[0] / 1000, att.pos_y + box[1],
+			att.pos_z + att.face_z * box[0] / 1000, box[2] + slack))
+	return out
+
+
 static func _attack_overlaps(att: FighterState, def: FighterState, m: Dictionary,
 		slack: int = 0) -> bool:
-	for part: int in [550, 1000]:
-		var reach: int = m.reach * part / 1000
-		var x := att.pos_x + att.face_x * reach / 1000
-		var z := att.pos_z + att.face_z * reach / 1000
+	for sphere in attack_spheres(att, m, attack_tick(att), slack):
 		if Collision.capsule_sphere(def.pos_x, def.pos_y, def.pos_z, BODY_RADIUS,
-				_hurt_height(def), x, att.pos_y + m.y, z, m.r + slack):
+				_hurt_height(def), sphere.x, sphere.y, sphere.z, sphere.w):
 			return true
 	return false
 
@@ -772,7 +798,7 @@ static func _resolve_attacks(s: GameState) -> void:
 		if att.action != A.ATTACK:
 			continue
 		var m := Moves.get_move(att.move_id)
-		var t := att.move_tick - 1 ## the tick _control_attack just ran
+		var t := attack_tick(att)
 		if m.damage == 0 or m.projectile or t < m.startup or t >= m.startup + m.active:
 			continue
 		if att.hits_done >= m.hits:
@@ -799,6 +825,8 @@ static func _resolve_attacks(s: GameState) -> void:
 			Vector3i((att.pos_x + s.fighters[1 - h[0]].pos_x) / 2,
 				s.fighters[1 - h[0]].pos_y + clampi(Moves.get_move(att.move_id).y, 500, 1400),
 				(att.pos_z + s.fighters[1 - h[0]].pos_z) / 2))
+		if att.connected == 1 and h[1].launcher: ## after this hit's own writes
+			_hook(s, h[0], s.mods[h[0]].on_launcher_hit)
 
 
 ## True if the defender's dodge beats this attack. Handles the perfect dodge reward.
@@ -814,6 +842,7 @@ static func _evades(s: GameState, i: int, m: Dictionary) -> bool:
 			f.ki = mini(FighterState.MAX_KI, f.ki + s.mods[i].perfect_dodge_ki)
 			s.hitstop = 10
 			s.events.append({"type": &"perfect", "who": i, "pos": Vector3i(f.pos_x, f.pos_y, f.pos_z)})
+			_hook(s, i, s.mods[i].on_perfect_dodge)
 		return true
 	return not m.track or f.perfect == 1
 
@@ -934,6 +963,12 @@ static func _spawn_projectile(s: GameState, i: int, m: Dictionary) -> void:
 		return
 
 
+## A charged orb grows with the charge stored in its damage slot.
+static func projectile_radius(s: GameState, k: int) -> int:
+	return Moves.get_move(Moves.id_of("ren_burst")).r \
+		+ s.projectiles[k * GameState.PROJECTILE_STRIDE + 8] * 3
+
+
 static func _projectiles(s: GameState) -> void:
 	var stride := GameState.PROJECTILE_STRIDE
 	for k in GameState.MAX_PROJECTILES:
@@ -948,10 +983,9 @@ static func _projectiles(s: GameState) -> void:
 		var y := s.projectiles[at + 3]
 		var z := s.projectiles[at + 4]
 		var def := s.fighters[1 - owner]
-		var radius := 380 + s.projectiles[at + 8] * 3
 		if s.phase == P.FIGHT and _hittable(def) \
 				and Collision.capsule_sphere(def.pos_x, def.pos_y, def.pos_z, BODY_RADIUS,
-					_hurt_height(def), x, y, z, radius):
+					_hurt_height(def), x, y, z, projectile_radius(s, k)):
 			var m := Moves.get_move(Moves.id_of("ren_burst"))
 			if def.action == A.DODGE and _evades(s, 1 - owner, m):
 				continue

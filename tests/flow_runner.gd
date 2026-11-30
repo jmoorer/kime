@@ -47,6 +47,115 @@ func _press(text: String) -> bool:
 	return false
 
 
+## Feeds a real key event and returns the buttons each player's sampler reads.
+func _buttons_for(key: Key, location: KeyLocation = KEY_LOCATION_UNSPECIFIED) -> Array:
+	var e := InputEventKey.new()
+	e.physical_keycode = key
+	e.location = location
+	e.pressed = true
+	Input.parse_input_event(e)
+	await _wait(2)
+	var out := [KbmInput.sample(0).buttons, KbmInput.sample(1).buttons]
+	var up := e.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
+	await _wait(2)
+	return out
+
+
+func _hold(action: StringName, frames: int) -> void:
+	Input.action_press(action)
+	await _wait(frames)
+	Input.action_release(action)
+
+
+func _hotseat() -> void:
+	var I := InputFrame
+	var p1 := {KEY_W: I.FORWARD, KEY_S: I.BACK, KEY_A: I.LEFT, KEY_D: I.RIGHT, KEY_V: I.LIGHT,
+		KEY_B: I.HEAVY, KEY_SPACE: I.JUMP, KEY_E: I.THROW, KEY_Q: I.TECH_1, KEY_R: I.TECH_2,
+		KEY_F: I.TECH_3, KEY_C: I.CHARGE}
+	var p2 := {KEY_UP: I.FORWARD, KEY_DOWN: I.BACK, KEY_LEFT: I.LEFT, KEY_RIGHT: I.RIGHT,
+		KEY_J: I.LIGHT, KEY_K: I.HEAVY, KEY_L: I.JUMP, KEY_P: I.THROW, KEY_U: I.TECH_1,
+		KEY_I: I.TECH_2, KEY_O: I.TECH_3, KEY_M: I.CHARGE}
+	for key: Key in p1:
+		_check(await _buttons_for(key) == [p1[key], 0], "key %s drives only P1" % OS.get_keycode_string(key))
+	for key: Key in p2:
+		_check(await _buttons_for(key) == [0, p2[key]], "key %s drives only P2" % OS.get_keycode_string(key))
+	_check(await _buttons_for(KEY_SHIFT, KEY_LOCATION_LEFT) == [I.BLOCK, 0], "left shift blocks for P1")
+	_check(await _buttons_for(KEY_SHIFT, KEY_LOCATION_RIGHT) == [0, I.BLOCK], "right shift blocks for P2")
+
+	await _press("Hotseat test")
+	await _press("Player 2")
+	await _press("FIGHT")
+	var m: Match = _main._match
+	# Mei was picked earlier in the flow, so toggling player 2 makes a mirror match
+	_check(m.config.get("hotseat", false) and m.config.chars == [1, 1], "hotseat mirror match starts")
+	await _wait(Sim.INTRO_TICKS + 10)
+	var screen_order := func() -> float:
+		return m.camera.global_basis.x.dot(m.views[1].position - m.views[0].position)
+	_check(screen_order.call() > 0.0, "P1 starts on the left")
+	var x := [m.state.fighters[0].pos_x, m.state.fighters[1].pos_x]
+	await _hold(&"move_forward", 12)
+	_check(m.state.fighters[0].pos_x > x[0] and m.state.fighters[1].pos_x == x[1], "W moves only P1")
+	x = [m.state.fighters[0].pos_x, m.state.fighters[1].pos_x]
+	await _hold(&"p2_move_forward", 12)
+	_check(m.state.fighters[1].pos_x < x[1] and m.state.fighters[0].pos_x == x[0], "Up moves only P2")
+	await _hold(&"p2_light", 3)
+	_check(m.state.fighters[1].action == FighterState.Action.ATTACK
+		and m.state.fighters[0].action != FighterState.Action.ATTACK, "J attacks for P2 only")
+	await _shot("hotseat")
+	await _wait(60)
+	_check(not m.hitboxes.visible, "hitboxes start hidden")
+	await _buttons_for(KEY_QUOTELEFT)
+	_check(m.hitboxes.visible, "backquote shows the hitboxes")
+	await _hold(&"light", 3)
+	var expected := 0
+	for i in 60:
+		var f := m.state.fighters[0]
+		expected = Sim.attack_spheres(f, Moves.get_move(f.move_id), Sim.attack_tick(f)).size()
+		if f.action == FighterState.Action.ATTACK and expected > 0:
+			break
+		await process_frame
+	var drawn: int = m.hitboxes.attack_meshes.filter(func(s: MeshInstance3D) -> bool: return s.visible).size()
+	_check(expected > 0 and drawn == expected, "draws the live attack spheres (%d of %d)" % [drawn, expected])
+	await _shot("hitboxes")
+	# fighters trade places: the camera must stay on its side, never whip around
+	var forward := -m.camera.global_basis.z
+	m.state.fighters[0].pos_x = 2000
+	m.state.fighters[1].pos_x = -2000
+	await _wait(90)
+	_check(forward.dot(-m.camera.global_basis.z) > 0.7, "camera does not flip when fighters cross")
+	m.finished.emit(1)
+	await _wait(3)
+	_check(_has_label("PLAYER 2 WINS"), "hotseat names the winner")
+	await _press("Rematch")
+	_check(_main._match.config.hotseat, "rematch stays hotseat")
+	_check(_main._match.hitboxes.visible, "hitbox view survives a rematch")
+	await _buttons_for(KEY_QUOTELEFT)
+	_check(not _main._match.hitboxes.visible, "backquote hides them again")
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	_main._unhandled_input(esc)
+	await _wait(3)
+	await _press("Quit to menu")
+	await _press("Versus")
+	await _press("FIGHT")
+	m = _main._match
+	_check(not m.config.get("hotseat", false) and not m.camera.side_view, "versus returns to the AI view")
+	await _wait(Sim.INTRO_TICKS + 90)
+	_check(m.state.fighters[1].pos_x != Sim.START_X or m.state.fighters[1].pos_z != 0, "the AI drives P2 again")
+	esc.pressed = true
+	_main._unhandled_input(esc)
+	await _wait(3)
+	await _press("Quit to menu")
+
+
+func _has_label(text: String) -> bool:
+	return _main.find_children("*", "Label", true, false).any(
+		func(l: Label) -> bool: return not l.is_queued_for_deletion() and l.text == text)
+
+
 func _run() -> void:
 	await _wait(90)
 	await _shot("title")
@@ -111,6 +220,7 @@ func _run() -> void:
 	_check(_main._run.champion() and _main._run.taken.size() == 5, "champion with 5 scrolls")
 	await _shot("champion")
 	await _press("Main menu")
+	await _hotseat()
 	# a full AI-vs-AI match through the view layer, to catch runtime errors in effects
 	var demo: Match = _main._match
 	for f in demo.state.fighters:

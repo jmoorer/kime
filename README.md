@@ -11,8 +11,8 @@ Start with [docs/HANDOFF.md](docs/HANDOFF.md), then [GDD](docs/GDD.md), [BETA_SC
 | `input/` | Keyboard/mouse → `InputFrame` and `AIController` (emits `InputFrame` too). The 8-tick input buffer lives in the sim. |
 | `view/` | Scenes that read sim state and interpolate. Never write back. |
 | `run/` | Tournament Run only. Nothing else may import it. |
-| `data/` | Empty for now: moves are in `sim/moves.gd`, upgrades in `run/upgrades.gd`. |
-| `tools/` | Replay recorder, hitbox overlay, etc. |
+| `data/` | Empty for now: moves and their per-tick hitboxes are in `sim/moves.gd`, upgrades in `run/upgrades.gd`. |
+| `tools/` | Asset bake, sound generator, pose sheets, screenshots and render stats. |
 | `tests/` | Headless test runner, including the 10,000-tick replay hash test. |
 
 ## Play
@@ -21,13 +21,29 @@ Tournament Run (5 fights, pick a scroll after each win) or Versus against the AI
 | Input | Action |
 |---|---|
 | WASD, double-tap | Move around your rival, dash |
-| Left / right click | Light string / heavy (+W ring-out blow, +S launcher, +A or D sweep) |
+| Left / right click, or V / B | Light string / heavy (+W ring-out blow, +S launcher, +A or D sweep) |
 | Space | Jump, double jump, air dash with a direction, recover when knocked away |
 | Shift, + direction | Block, dodge |
 | E | Throw, or break a throw |
 | Q R F, Q+R | Techniques, super |
 | C (hold) | Charge Ki |
 | Esc | Pause |
+| ` (backquote) | Debug view: attack spheres, hurt capsules, throw reach |
+
+### Hotseat test
+Two players on one keyboard, from **Hotseat test** on the title screen. A side camera shows both fighters, and movement stays relative to your rival. Player 1 uses the keys above (V and B instead of the mouse). Player 2:
+
+| Input | Action |
+|---|---|
+| Arrows, double-tap | Move around your rival, dash |
+| J / K | Light string / heavy |
+| L | Jump |
+| Right Shift, + direction | Block, dodge |
+| P | Throw, or break a throw |
+| U I O, U+I | Techniques, super |
+| M (hold) | Charge Ki |
+
+Some keyboards drop keys when many are held at once.
 
 ## Assets
 `assets/baked/` holds X Bot, Y Bot and the Mixamo clips as Godot resources, made by `tools/bake_assets.gd` from a local library. Mixamo terms apply: do not publish them as a standalone asset collection. Sounds come from `tools/gen_sfx.py`.
