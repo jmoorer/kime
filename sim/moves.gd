@@ -14,6 +14,7 @@ const DEFAULTS := {
 	"finisher": "", "projectile": false, "teleport": "", "rise": 0, "dive": false,
 	"invuln": 0, "super": false, "launcher": false, "armor": 0,
 	"charge": 0, "charge_pct": 0, ## max hold ticks (0 = not chargeable), extra damage at full
+	"toss": [0, 0], ## throws: [forward, right] launch direction in thousandths, thrower's frame
 }
 
 const TABLE := [
@@ -77,6 +78,17 @@ const TABLE := [
 		"reach": 1100, "y": 1100, "r": 600, "juggle": 0},
 	{"name": "mei_final", "tech": true, "damage": 180, "hitstun": 50, "blockstun": 20,
 		"hitstop": 22, "kb": 140, "launch": 220, "juggle": 0},
+	# Throws: `startup` is the release tick of a connected grab, not a hitbox delay.
+	{"name": "throw_neutral", "startup": 48, "active": 0, "recovery": 12, "damage": 120, "kb": 130,
+		"pop": 90, "toss": [-1000, 0]},
+	{"name": "throw_fwd", "startup": 48, "active": 0, "recovery": 12, "damage": 100, "kb": 220,
+		"pop": 110, "toss": [1000, 0]},
+	{"name": "throw_slam", "startup": 48, "active": 0, "recovery": 12, "damage": 150, "kb": 20,
+		"pop": -60, "toss": [1000, 0]},
+	{"name": "throw_left", "startup": 48, "active": 0, "recovery": 12, "damage": 110, "kb": 160,
+		"pop": 90, "toss": [0, -1000]},
+	{"name": "throw_right", "startup": 48, "active": 0, "recovery": 12, "damage": 110, "kb": 160,
+		"pop": 90, "toss": [0, 1000]},
 ]
 
 ## Q, R, F, super per fighter.

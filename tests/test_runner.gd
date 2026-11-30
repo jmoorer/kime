@@ -655,3 +655,56 @@ func test_ai_charges_by_difficulty() -> bool:
 		assert_eq(ai._plan.count(I.TECH_2), [1, 50, 90][d], "hold ticks at difficulty %d" % d)
 	return true
 
+
+func _throw(dir: int) -> GameState:
+	var s := _go(_fight(), I.THROW | dir)
+	return _go(s, 0, 0, 100)
+
+
+func test_directional_throws() -> bool:
+	var cases := {0: 880, I.FORWARD: 900, I.BACK: 850, I.LEFT: 890, I.RIGHT: 890}
+	for dir: int in cases:
+		assert_eq(_throw(dir).fighters[1].health, cases[dir], "damage for dir %d" % dir)
+	var s := _throw(0)
+	assert_eq(s.fighters[1].pos_x < s.fighters[0].pos_x, true, "neutral switches sides")
+	s = _throw(I.FORWARD)
+	assert_eq(s.fighters[1].pos_x - s.fighters[0].pos_x > 3500, true, "forward hurls far")
+	s = _throw(I.BACK)
+	assert_eq(Sim._dist(s.fighters[0], s.fighters[1]) < 1500, true, "slam stays close")
+	assert_eq(_throw(I.RIGHT).fighters[1].pos_z > 1500, true, "right swing")
+	assert_eq(_throw(I.LEFT).fighters[1].pos_z < -1500, true, "left swing")
+	return true
+
+
+func test_forward_throw_ring_out() -> bool:
+	var s := _fight()
+	s.fighters[0].pos_x = Sim.RING_HALF - 3000
+	s.fighters[1].pos_x = Sim.RING_HALF - 1700
+	s = _go(s, I.THROW | I.FORWARD)
+	s = _go(s, 0, 0, 130)
+	assert_eq(s.round_reason, 1, "rings out")
+	assert_eq(s.fighters[0].rounds_won, 1, "thrower wins")
+	return true
+
+
+func test_directional_throw_can_be_broken() -> bool:
+	for dir: int in [I.FORWARD, I.BACK, I.LEFT, I.RIGHT]:
+		var s := _go(_fight(), I.THROW | dir)
+		s = _go(s, 0, 0, 7)
+		s = _go(s, 0, I.THROW)
+		s = _go(s, 0, 0, 90)
+		assert_eq([s.fighters[0].health, s.fighters[1].health], [1000, 1000], "broken, dir %d" % dir)
+	return true
+
+
+func test_buffered_throw_reads_held_direction() -> bool:
+	for held: int in [I.FORWARD, 0]:
+		var s := _go(_fight(4000), I.LIGHT) # whiffed jab, 19 ticks
+		s = _go(s, 0, 0, 13)
+		s = _go(s, I.FORWARD | I.THROW)
+		s = _go(s, held, 0, 7)
+		var want := "throw_fwd" if held != 0 else "throw_neutral"
+		assert_eq(s.fighters[0].action, A.THROWING, "buffered throw started")
+		assert_eq(Moves.get_move(s.fighters[0].move_id).name, want, "held %d" % held)
+	return true
+

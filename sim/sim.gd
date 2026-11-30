@@ -36,9 +36,6 @@ const DODGE_GRACE := 600
 const JUGGLE_LIMIT := 10
 const THROW_RANGE := 1350
 const THROW_TECH_TICKS := 10
-const THROW_HIT_TICK := 48
-const THROW_END_TICK := 60
-const THROW_DAMAGE := 120
 const SUPER_FREEZE := 40
 
 const DIRS := I.FORWARD | I.BACK | I.LEFT | I.RIGHT
@@ -380,7 +377,7 @@ static func _try_actions(s: GameState, i: int, input: InputFrame) -> bool:
 		s.events.append({"type": &"no_ki", "who": i})
 		f.buf &= ~mask
 	if f.buf & I.THROW != 0 and not air:
-		_start_move(s, i, "throw")
+		_start_move(s, i, throw_variant(input.buttons))
 		return true
 	if f.buf & I.HEAVY != 0:
 		if air:
@@ -437,14 +434,13 @@ static func _start_move(s: GameState, i: int, move_name: String) -> void:
 	f.connected = 0
 	f.charge_held = 0
 	f.perfect = 0
-	if move_name == "throw":
-		f.move_id = 0
+	f.move_id = Moves.id_of(move_name)
+	if move_name.begins_with("throw_"):
 		_enter(f, A.THROWING)
 		f.stun = 0 ## 0 = reaching, 1 = holding
 		_set_vel(f, 45, 0)
 		s.events.append({"type": &"throw_try", "who": i})
 		return
-	f.move_id = Moves.id_of(move_name)
 	f.move_tick = 0
 	_enter(f, A.ATTACK)
 	var m := Moves.get_move(f.move_id)
@@ -540,6 +536,19 @@ static func _control_attack(s: GameState, i: int, input: InputFrame) -> void:
 		_enter(f, A.AIR)
 
 
+## The throw picked by the direction held as it starts.
+static func throw_variant(buttons: int) -> String:
+	if buttons & I.FORWARD != 0:
+		return "throw_fwd"
+	if buttons & I.BACK != 0:
+		return "throw_slam"
+	if buttons & I.LEFT != 0:
+		return "throw_left"
+	if buttons & I.RIGHT != 0:
+		return "throw_right"
+	return "throw_neutral"
+
+
 ## The key that starts a technique, so holding that same key charges it.
 static func tech_button(char_id: int, move_name: String) -> int:
 	return TECH_BUTTONS[Moves.TECHS[char_id].find(move_name)]
@@ -594,15 +603,16 @@ static func _control_throw(s: GameState, i: int) -> void:
 		if f.action_tick >= 32:
 			_enter(f, A.IDLE)
 		return
+	var m := Moves.get_move(f.move_id)
 	if opp.action != A.THROWN:
-		if f.action_tick >= THROW_END_TICK:
+		if f.action_tick >= Moves.total(m):
 			_enter(f, A.IDLE)
 		return
 	if f.action_tick <= THROW_TECH_TICKS and opp.buf & I.THROW != 0:
 		_tech_throw(s, i)
 		return
-	if f.action_tick == THROW_HIT_TICK:
-		var dmg := THROW_DAMAGE * s.mods[i].damage_pct / 100
+	if f.action_tick == m.startup:
+		var dmg: int = m.damage * s.mods[i].damage_pct / 100
 		opp.health = maxi(0, opp.health - dmg)
 		f.ki = mini(FighterState.MAX_KI, f.ki + 15)
 		opp.ki = mini(FighterState.MAX_KI, opp.ki + dmg / 10)
@@ -612,11 +622,11 @@ static func _control_throw(s: GameState, i: int) -> void:
 		_enter(opp, A.LAUNCHED)
 		opp.stun = 30
 		opp.react = 2
-		var kb := 130 * s.mods[i].knockback_dealt_pct / 100 * s.mods[1 - i].knockback_taken_pct / 100
-		# over the shoulder: the victim lands behind the thrower
-		opp.vel_x = -f.face_x * kb / 1000
-		opp.vel_z = -f.face_z * kb / 1000
-		opp.vel_y = 90
+		var kb: int = m.kb * s.mods[i].knockback_dealt_pct / 100 * s.mods[1 - i].knockback_taken_pct / 100
+		var toss: Array = m.toss
+		opp.vel_x = (f.face_x * toss[0] - f.face_z * toss[1]) * kb / 1000000
+		opp.vel_z = (f.face_z * toss[0] + f.face_x * toss[1]) * kb / 1000000
+		opp.vel_y = m.pop
 		opp.pos_y = 600
 		s.hitstop = 8
 		s.events.append({"type": &"hit", "who": 1 - i, "strength": 3, "damage": dmg,
