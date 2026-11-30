@@ -708,3 +708,20 @@ func test_buffered_throw_reads_held_direction() -> bool:
 		assert_eq(Moves.get_move(s.fighters[0].move_id).name, want, "held %d" % held)
 	return true
 
+
+func test_ai_throws_toward_the_edge() -> bool:
+	var ai := AIController.new()
+	var s := _fight()
+	var me := s.fighters[0]
+	var opp := s.fighters[1]
+	me.pos_x = Sim.RING_HALF - 3000
+	opp.pos_x = Sim.RING_HALF - 1700
+	assert_eq(ai._throw_mask(me, opp), I.FORWARD, "hurl out")
+	me.pos_x = Sim.RING_HALF - 800
+	opp.pos_x = Sim.RING_HALF - 2100
+	me.face_x = -1000
+	assert_eq(ai._throw_mask(me, opp), 0, "toss over the shoulder and out")
+	s = _fight()
+	assert_eq(ai._throw_mask(s.fighters[0], s.fighters[1]) in [0, I.BACK], true, "centre")
+	return true
+

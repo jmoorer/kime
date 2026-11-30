@@ -10,6 +10,8 @@ const DEFEND := [18, 52, 78]
 const COMBO := [25, 70, 95]
 const TECH_THROW := [5, 30, 65]
 const IDLE_GAP := [55, 12, 3]
+## [direction, mm travelled] for the throws that can carry someone out; the slam cannot.
+const THROW_TRAVEL := [[I.FORWARD, 5500], [0, 2600], [I.LEFT, 3800], [I.RIGHT, 3800]]
 
 const A := FighterState.Action
 const I := preload("res://sim/input_frame.gd")
@@ -259,13 +261,37 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 			&"launcher": _press(I.BACK | I.HEAVY, 18)
 			&"sweep": _press(strafe | I.HEAVY, 22)
 			&"smash": _press(I.FORWARD | I.HEAVY, 24)
-			&"throw": _press(I.THROW, 20)
+			&"throw":
+				var mask := _throw_mask(me, opp)
+				_press(mask | I.THROW, 0)
+				_hold(mask, 3) ## a buffered throw reads the held direction
+				_hold(0, 17)
 			&"guard": _hold(I.BLOCK, 20)
 			&"back":
 				_press(I.BACK)
 				_hold(0, 1)
 				_press(I.BACK, 12)
 			&"circle": _hold(strafe, 14)
+
+
+## Direction that drops the rival farthest outside the ring, else slam or neutral.
+func _throw_mask(me: FighterState, opp: FighterState) -> int:
+	var x := me.pos_x + me.face_x * 800 / 1000
+	var z := me.pos_z + me.face_z * 800 / 1000
+	var best := 0
+	var best_out := 0
+	for option: Array in THROW_TRAVEL:
+		var move := Moves.get_move(Moves.id_of(Sim.throw_variant(option[0])))
+		var toss: Array = move.toss
+		var lx: int = x + (me.face_x * toss[0] - me.face_z * toss[1]) * option[1] / 1000000
+		var lz: int = z + (me.face_z * toss[0] + me.face_x * toss[1]) * option[1] / 1000000
+		var outside := maxi(absi(lx), absi(lz)) - Sim.RING_HALF
+		if outside > best_out:
+			best = option[0]
+			best_out = outside
+	if best_out > 0:
+		return best
+	return I.BACK if _roll(50) else 0
 
 
 ## Ranged tech. Ren above Easy holds the key to charge the orb.
