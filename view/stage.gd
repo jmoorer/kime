@@ -146,8 +146,13 @@ func _ring() -> void:
 			_cyl(0.05, 0.55, 0.4, at + Vector3(0, 1.9, 0), Color(0.18, 0.12, 0.16), 4)
 
 
+## Distance from the ring centre to the near face of the first crowd riser, in metres.
+static func stand_front() -> float:
+	return 11.0 + _outset() - 0.55
+
+
 ## How far scenery sits beyond where it was authored, for a 13 m ring.
-func _outset() -> float:
+static func _outset() -> float:
 	return (Sim.RING_HALF - 6500) * 0.001
 
 

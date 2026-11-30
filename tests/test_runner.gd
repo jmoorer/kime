@@ -734,3 +734,22 @@ func test_every_throw_has_animation() -> bool:
 			assert_eq(lib.has_animation(AnimMap.THROWS.get(n, {}).get(who, ["?"])[0]), true, n + " " + who)
 	return true
 
+
+func test_ringed_out_fighter_is_drawn_short_of_the_stands() -> bool:
+	var front := Stage.stand_front()
+	for buttons: int in [I.THROW | I.FORWARD, I.FORWARD | I.HEAVY]:
+		var s := _fight()
+		s.fighters[0].pos_x = Sim.RING_HALF - 1150
+		s.fighters[1].pos_x = Sim.RING_HALF - 150
+		s = _go(s, buttons)
+		s = _go(s, 0, 0, 150)
+		var f := s.fighters[1]
+		assert_eq(f.pos_x * 0.001 > front, true, "sim carries the loser past the stand front")
+		var drawn := Match.world_pos(Vector3i(f.pos_x, f.pos_y, f.pos_z))
+		assert_eq(drawn.x <= front - 0.9, true, "drawn short of the stands (%.2f)" % drawn.x)
+		var mirrored := Match.world_pos(Vector3i(-f.pos_z, f.pos_y, -f.pos_x))
+		assert_eq(mirrored.z >= -(front - 0.9), true, "other sides too (%.2f)" % mirrored.z)
+	var edge := Vector3i(Sim.RING_HALF + 1000, -800, -Sim.RING_HALF)
+	assert_eq(Match.world_pos(edge), Vector3(edge) * 0.001, "near the ring is drawn where it is")
+	return true
+

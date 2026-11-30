@@ -115,7 +115,15 @@ func _make_aura(v: FighterView) -> CPUParticles3D:
 
 
 func _world(f: FighterState) -> Vector3:
-	return Vector3(f.pos_x, f.pos_y, f.pos_z) * 0.001
+	return world_pos(Vector3i(f.pos_x, f.pos_y, f.pos_z))
+
+
+## Sim millimetres to view metres. Long ring-outs carry past the stands in the sim, so
+## they are drawn stopping a body length short, or the KO close-up ends up in the crowd.
+static func world_pos(mm: Vector3i) -> Vector3:
+	var p := Vector3(mm) * 0.001
+	var limit := Stage.stand_front() - 0.95
+	return Vector3(clampf(p.x, -limit, limit), p.y, clampf(p.z, -limit, limit))
 
 
 func _announce_round() -> void:
@@ -291,7 +299,7 @@ func _update_orbs(delta: float) -> void:
 
 func _on_event(e: Dictionary) -> void:
 	var who: int = e.get("who", 0)
-	var pos := Vector3(e.pos) * 0.001 if e.has("pos") else Vector3.ZERO
+	var pos := world_pos(e.pos) if e.has("pos") else Vector3.ZERO
 	var demo: bool = config.demo
 	var quiet := -14.0 if demo else 0.0
 	match e.type:
