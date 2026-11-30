@@ -42,6 +42,7 @@ var _clock := [0.0, 0.0]
 var _slow := 0.0
 var _ghost_timer := [0.0, 0.0]
 var _ghost_left := [0.0, 0.0]
+var _charge_seen := [0, 0] ## last ki charge value that got its effects
 var _done := false
 var _stage := Stage.new()
 
@@ -183,7 +184,7 @@ func _render(delta: float, alpha: float) -> void:
 		_update_trail(i, pose, delta)
 		var charging := f.action == A.CHARGE or (state.freeze > 0 and state.freeze_owner == i)
 		var super_move: bool = f.action == A.ATTACK and Moves.get_move(f.move_id).super
-		_auras[i].emitting = charging or super_move
+		_auras[i].emitting = _update_charge(i, pos) or charging or super_move
 		_auras[i].position = pos
 		_ghost_timer[i] -= delta
 		_ghost_left[i] -= delta
@@ -199,6 +200,31 @@ func _render(delta: float, alpha: float) -> void:
 		hitboxes.update(state)
 	camera.follow(positions, delta)
 	hud.update(state, delta)
+
+
+## Pulses while a ki attack is held. Returns true while the fighter is charging one.
+func _update_charge(i: int, pos: Vector3) -> bool:
+	var f := state.fighters[i]
+	var m := Moves.get_move(f.move_id)
+	var held := f.charge_held
+	if f.action != A.ATTACK or m.charge == 0 or held == 0 or f.move_tick != m.startup - 6:
+		_charge_seen[i] = 0
+		return false
+	var seen: int = _charge_seen[i]
+	var k: float = float(held) / m.charge
+	# compare buckets, not remainders: one frame can cover several ticks
+	if held / 6 != seen / 6:
+		var size: float = 0.4 + 1.1 * k
+		vfx.quad(_hands(i, pos), views[i].glow, 0, size * 0.6, size, 0.12)
+	if held / 20 != seen / 20:
+		vfx.shockwave(pos, views[i].glow, 1.2 + 1.4 * k)
+	_charge_seen[i] = held
+	return true
+
+
+func _hands(i: int, pos: Vector3) -> Vector3:
+	var f := state.fighters[i]
+	return pos + Vector3(f.face_x, 0, f.face_z) * 0.0007 + Vector3.UP * 1.25
 
 
 func _update_trail(i: int, pose: Dictionary, delta: float) -> void:
@@ -322,6 +348,12 @@ func _on_event(e: Dictionary) -> void:
 			vfx.quad(_world(state.fighters[who]) + Vector3.UP * 1.1, views[who].glow, 0, 0.6, 2.5, 0.25)
 			camera.add_shake(0.3)
 			sfx.play("burst", quiet)
+		&"charge_full":
+			vfx.quad(_hands(who, _world(state.fighters[who])), Color.WHITE, 0, 0.8, 1.6, 0.25)
+			views[who].flash = 1.0
+			views[who].flash_color = Color.WHITE
+			camera.add_shake(0.15)
+			sfx.play("perfect", quiet - 6.0)
 		&"teleport":
 			views[who].spawn_ghost(vfx, views[who].glow, 0.6)
 			vfx.quad(Vector3(e.from) * 0.001 + Vector3.UP, views[who].glow, 0, 0.5, 2.0, 0.2)
