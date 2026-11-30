@@ -19,6 +19,7 @@ var _state: GameState
 var _ghost := [1.0, 1.0]
 var _time := 0.0
 var demo := false
+var hotseat := false
 
 
 static func label(text: String, size: int, color: Color = Color.WHITE, outline: int = 8) -> Label:
@@ -119,7 +120,10 @@ func update(state: GameState, delta: float) -> void:
 	screen_mat.set_shader_parameter("flash", flash)
 	_bars.visible = not demo
 	_hint.visible = not demo
+	_hint.offset_top = -44 if hotseat else -24
 	_hint.text = "WASD move (double-tap dash) · LMB light · RMB heavy +W/S/A/D · Space jump · Shift block/dodge · E throw · Q R F, Q+R super · C charge · Esc"
+	if hotseat:
+		_hint.text = "P1  WASD · LMB/V light · RMB/B heavy · Space jump · Left Shift block · E throw · Q R F, Q+R super · C charge\nP2  Arrows · J light · K heavy · L jump · Right Shift block · P throw · U I O, U+I super · M charge"
 	_bars.queue_redraw()
 
 
@@ -155,7 +159,7 @@ func _draw_bars() -> void:
 			var at := Vector2(size.x - x if m else x, 74)
 			_bars.draw_circle(at, 11, Color(0.05, 0.02, 0.08, 0.9))
 			_bars.draw_circle(at, 7, Color(1.0, 0.55, 0.1) if f.rounds_won > k else Color(0.3, 0.27, 0.32))
-		var name: String = NAMES[f.char_id]
+		var name: String = ("P%d " % (i + 1) if hotseat else "") + NAMES[f.char_id]
 		var nx := 44.0 if not m else size.x - 244.0
 		var align := HORIZONTAL_ALIGNMENT_LEFT if not m else HORIZONTAL_ALIGNMENT_RIGHT
 		_bars.draw_string_outline(font, Vector2(nx, 86), name, align, 200, 26, 8, Color(0.05, 0.02, 0.08))
@@ -169,7 +173,8 @@ func _draw_bars() -> void:
 			if fill >= 1.0:
 				kc = Color(0.35, 0.85, 1.0).lerp(Color.WHITE, 0.2 + 0.2 * sin(_time * 6.0 + k))
 			_quad(x + 4, x + 4 + 92 * fill, size.y - 62, 16, kc, 7, m, size.x)
-		var status := "SUPER READY  Q+R" if f.ki >= 300 else "KI"
+		var super_keys := "U+I" if hotseat and m else "Q+R"
+		var status := "SUPER READY  " + super_keys if f.ki >= 300 else "KI"
 		var kx := 36.0 if not m else size.x - 336.0
 		_bars.draw_string_outline(font, Vector2(kx, size.y - 74), status, align, 300, 18, 6, Color(0.05, 0.02, 0.08))
 		_bars.draw_string(font, Vector2(kx, size.y - 74), status, align, 300, 18, Color(0.7, 0.9, 1.0))

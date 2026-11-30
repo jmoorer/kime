@@ -331,6 +331,253 @@ func test_run_bracket() -> bool:
 	return true
 
 
+func test_boxes_default_expansion() -> bool:
+	var bad: Array[String] = []
+	var lists := []
+	for id in Moves.TABLE.size():
+		var m := Moves.get_move(id)
+		var boxes: Array = m.get("boxes", [])
+		var expected := [[m.reach * 550 / 1000, m.y, m.r], [m.reach, m.y, m.r]]
+		# a short or long list silently drops or ignores ticks, authored or not
+		if boxes.size() != m.active:
+			bad.append(m.name + " box count")
+		if not Moves.TABLE[id].has("boxes") and boxes.any(func(b: Array) -> bool: return b != expected):
+			bad.append(m.name)
+		for list in lists:
+			if is_same(list, boxes):
+				bad.append(m.name + " shares boxes")
+		lists.append(boxes)
+	assert_eq(bad, [] as Array[String], "every active tick has the default boxes")
+	return true
+
+
+func test_authored_boxes_drive_hits() -> bool:
+	var m := Moves.get_move(Moves.id_of("heavy"))
+	var original: Array = m.boxes
+	# out of reach on every active tick but the last
+	var far := [[-3000, 1250, 100]]
+	var near := [[1100, 1250, 320]]
+	m.boxes = [far, far, far, near]
+	var s := _go(_fight(), I.HEAVY)
+	s = _go(s, 0, 0, m.startup + m.active - 1)
+	assert_eq(s.fighters[1].health, 1000, "no hit before the authored tick")
+	s = _go(s, 0, 0, 1)
+	assert_eq(s.fighters[1].health, 930, "hit on the authored tick")
+	m.boxes = original
+	assert_eq(Sim.attack_spheres(s.fighters[0], m, m.startup - 1).size(), 0, "nothing during startup")
+	assert_eq(Sim.attack_spheres(s.fighters[0], m, m.startup + m.active).size(), 0, "nothing in recovery")
+	return true
+
+
+## Modifiers whose `hook` field records the fighter index it fired for.
+func _spy(hook: StringName, log: Array) -> Array:
+	var mods := []
+	for i in 2:
+		var m := FighterModifiers.new()
+		m.set(hook, func(s: GameState, who: int) -> void:
+			log.append(who)
+			s.rng_state += 1)
+		mods.append(m)
+	return mods
+
+
+func _spied(hook: StringName, log: Array, gap: int = 1300) -> GameState:
+	var s := _fight(gap)
+	s.mods.assign(_spy(hook, log))
+	return s
+
+
+func test_hooks_are_empty_by_default() -> bool:
+	var m := FighterModifiers.new()
+	for hook: Callable in [m.on_round_start, m.on_perfect_dodge, m.on_launcher_hit, m.on_ring_out_knockback]:
+		assert_eq(hook.is_valid(), false, "hook starts empty")
+	return true
+
+
+func test_hook_round_start() -> bool:
+	var log := []
+	var s := GameState.create(1, [0, 1], _spy(&"on_round_start", log))
+	s = _go(s, 0, 0, Sim.INTRO_TICKS - 1)
+	assert_eq(log, [], "not during the intro")
+	s = _go(s, 0, 0, 10)
+	assert_eq(log, [0, 1], "once per fighter when round 1 begins")
+	assert_eq(s.rng_state, 3, "the hook's state write survives later ticks")
+	s.fighters[1].health = 0
+	s = _go(s, 0, 0, Sim.ROUND_END_TICKS + Sim.INTRO_TICKS + 40)
+	assert_eq(log, [0, 1, 0, 1], "fires again in round 2")
+	return true
+
+
+func test_hook_perfect_dodge() -> bool:
+	var log := []
+	var s := _spied(&"on_perfect_dodge", log)
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 9)
+	s = _go(s, 0, I.BLOCK | I.LEFT)
+	s = _go(s, 0, I.BLOCK, 40)
+	assert_eq(log, [1], "once, for the dodger")
+	return true
+
+
+func test_hook_launcher_hit() -> bool:
+	var log := []
+	var s := _spied(&"on_launcher_hit", log)
+	s = _go(s, I.BACK | I.HEAVY)
+	s = _go(s, 0, 0, 40)
+	assert_eq(log, [0], "once, for the attacker")
+	log.clear()
+	s = _spied(&"on_launcher_hit", log)
+	s = _go(s, 0, I.BLOCK, 5)
+	s = _go(s, I.BACK | I.HEAVY, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 40)
+	assert_eq(log, [], "not on a blocked launcher")
+	return true
+
+
+func test_hook_ring_out_knockback() -> bool:
+	var log := []
+	var s := _spied(&"on_ring_out_knockback", log)
+	s.fighters[0].pos_x = Sim.RING_HALF - 1500
+	s.fighters[1].pos_x = Sim.RING_HALF - 200
+	s = _go(s, I.FORWARD | I.HEAVY)
+	s = _go(s, I.FORWARD, 0, 90)
+	assert_eq(log, [0], "once, for the attacker")
+	log.clear()
+	s = _spied(&"on_ring_out_knockback", log)
+	s.fighters[0].pos_x = Sim.RING_HALF - 3000
+	s.fighters[1].pos_x = Sim.RING_HALF - 100
+	s = _go(s, 0, I.BACK | I.JUMP)
+	s = _go(s, 0, I.BACK, 30)
+	assert_eq(s.fighters[1].pos_x > Sim.RING_HALF, true, "jumped over the edge")
+	assert_eq(log, [], "not when a fighter jumps out")
+	return true
+
+
+func test_hooks_replay_after_save_load() -> bool:
+	var mods := []
+	for i in 2:
+		var m := FighterModifiers.new()
+		var grant := func(s: GameState, who: int) -> void:
+			s.fighters[who].ki = mini(FighterState.MAX_KI, s.fighters[who].ki + 40)
+		for hook in [&"on_round_start", &"on_perfect_dodge", &"on_launcher_hit", &"on_ring_out_knockback"]:
+			m.set(hook, grant)
+		mods.append(m)
+	var inputs := _make_inputs(99, 4000)
+	var straight := _run(GameState.create(1, [0, 1], mods), inputs, 0, 4000)
+	var s := _run(GameState.create(1, [0, 1], mods), inputs, 0, 2000)
+	s = GameState.deserialize(s.serialize(), s.mods)
+	assert_eq(_run(s, inputs, 2000, 4000).hash_hex(), straight.hash_hex(), "save/load with hooks")
+	assert_eq(straight.hash_hex() != _run(GameState.create(1), inputs, 0, 4000).hash_hex(), true,
+		"the hooks changed the match")
+	return true
+
+
+## Fighter 1 dodges twice, waits `pause` ticks, then dodges a timed heavy.
+func _third_dodge(pause: int) -> GameState:
+	var s := _fight()
+	s = _go(s, 0, I.BLOCK | I.LEFT)
+	s = _go(s, 0, I.BLOCK, 22)
+	s = _go(s, 0, I.BLOCK | I.RIGHT)
+	s = _go(s, 0, I.BLOCK, 12 + pause)
+	# put both back in range: the first two dodges drift the defender away
+	s.fighters[0].pos_x = -650
+	s.fighters[1].pos_x = 650
+	s.fighters[1].pos_z = 0
+	s = _go(s, I.HEAVY, I.BLOCK)
+	# late enough that the dodge's movement alone cannot clear the hitbox
+	s = _go(s, 0, I.BLOCK, 11)
+	s = _go(s, 0, I.BLOCK | I.LEFT)
+	assert_eq(s.fighters[1].action, A.DODGE, "third dodge starts (pause %d)" % pause)
+	return _go(s, 0, I.BLOCK, 12)
+
+
+func test_third_dodge_has_no_invuln() -> bool:
+	var s := _third_dodge(0)
+	assert_eq(s.fighters[1].health < 1000, true, "third dodge inside 60 ticks is hit")
+	s = _third_dodge(40)
+	assert_eq(s.fighters[1].health, 1000, "after 60 ticks the dodge protects again")
+	return true
+
+
+## Fighter 1 juggled high in the air with `hits` taken and `stun` ticks left.
+func _juggled(hits: int, stun: int) -> GameState:
+	var s := _fight(4000)
+	var f := s.fighters[1]
+	f.action = A.LAUNCHED
+	f.pos_y = 3000
+	f.combo_hits = hits
+	f.stun = stun
+	return s
+
+
+func test_air_recovery_from_third_hit() -> bool:
+	for hits in [1, 2]:
+		var s := _go(_juggled(hits, 1), 0, I.JUMP, 3)
+		assert_eq(s.fighters[1].action, A.LAUNCHED, "no recovery on hit %d" % hits)
+	var s := _go(_juggled(3, 20), 0, I.JUMP, 3)
+	assert_eq(s.fighters[1].action, A.LAUNCHED, "no recovery during hitstun")
+	s = _go(_juggled(3, 1), 0, I.JUMP, 1)
+	assert_eq(s.fighters[1].action, A.AIR, "recovers on hit 3 when hitstun ends")
+	return true
+
+
+func _getting_up(held: int) -> GameState:
+	var s := _fight()
+	s.fighters[1].action = A.KNOCKDOWN
+	for t in 120:
+		s = _go(s, 0, held)
+		if s.fighters[1].action == A.GETUP:
+			break
+	assert_eq(s.fighters[1].action, A.GETUP, "gets up")
+	return s
+
+
+func test_wakeup_invuln_and_roll() -> bool:
+	var s := _getting_up(0)
+	var start := Vector2i(s.fighters[1].pos_x, s.fighters[1].pos_z)
+	var protected := 0
+	while s.fighters[1].invuln > 0 and protected < 100:
+		s = _go(s, I.LIGHT if protected % 12 == 0 else 0)
+		protected += 1
+	assert_eq(protected, 30, "30 ticks of wake-up invulnerability")
+	assert_eq(s.fighters[1].health, 1000, "attacks miss during wake-up")
+	assert_eq(Vector2i(s.fighters[1].pos_x, s.fighters[1].pos_z), start, "no input stands in place")
+	s = _getting_up(I.LEFT)
+	start = Vector2i(s.fighters[1].pos_x, s.fighters[1].pos_z)
+	s = _go(s, 0, 0, 30)
+	assert_eq(absi(s.fighters[1].pos_z - start.y) > 500, true, "holding a direction rolls")
+	return true
+
+
+func test_double_jump_once() -> bool:
+	var s := _go(_fight(4000), I.JUMP)
+	for k in 3:
+		s = _go(s, 0, 0, 12)
+		s = _go(s, I.JUMP)
+	assert_eq(_events.count(&"double_jump"), 1, "one double jump per airtime")
+	return true
+
+
+func test_one_air_dash_per_airtime() -> bool:
+	var s := _go(_fight(9000), I.JUMP)
+	s = _go(s, 0, 0, 12)
+	var x := s.fighters[0].pos_x
+	s = _go(s, I.JUMP | I.FORWARD)
+	assert_eq(s.fighters[0].action, A.AIRDASH, "jump plus direction air dashes")
+	s = _go(s, 0, 0, Sim.AIRDASH_TICKS - 1)
+	var covered := s.fighters[0].pos_x - x
+	assert_eq(covered > 3500 and covered < 4500, true, "about 4 m (%d)" % covered)
+	s = _go(s, 0, 0, 2)
+	s = _go(s, I.JUMP | I.FORWARD)
+	assert_eq(_events.count(&"airdash"), 1, "only one in the same airtime")
+	s = _go(s, 0, 0, 200)
+	s = _go(s, I.JUMP)
+	s = _go(s, 0, 0, 12)
+	s = _go(s, I.JUMP | I.BACK)
+	assert_eq(_events.count(&"airdash"), 2, "restored after landing")
+	return true
+
+
 func test_ring_out_victim_lands_and_stops() -> bool:
 	var s := _fight()
 	var f := s.fighters[1]

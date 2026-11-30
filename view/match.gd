@@ -32,6 +32,7 @@ var sfx: Sfx
 var hud := Hud.new()
 var camera := CameraRig.new()
 var vfx := Vfx.new()
+var hitboxes := HitboxView.new()
 var views: Array[FighterView] = []
 var _trails: Array = []
 var _auras: Array[CPUParticles3D] = []
@@ -66,13 +67,22 @@ func _ready() -> void:
 		add_child(trail)
 		_trails.append(trail)
 		_auras.append(_make_aura(v))
+	add_child(hitboxes)
+	hitboxes.visible = HitboxView.shown and not demo
 	add_child(camera)
 	camera.orbit_demo = demo
+	camera.side_view = _hotseat()
 	hud.demo = demo
+	hud.hotseat = _hotseat()
 	add_child(hud)
 	camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
 	if not demo:
 		_announce_round()
+
+
+## Two humans on one keyboard.
+func _hotseat() -> bool:
+	return config.get("hotseat", false)
 
 
 func _make_aura(v: FighterView) -> CPUParticles3D:
@@ -115,6 +125,12 @@ func _announce_round() -> void:
 	sfx.play("gong", -4.0, 0.0)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"debug_boxes") and not config.demo:
+		HitboxView.shown = not HitboxView.shown
+		hitboxes.visible = HitboxView.shown
+
+
 func _process(delta: float) -> void:
 	var scale := 1.0
 	if _slow > 0.0:
@@ -124,7 +140,8 @@ func _process(delta: float) -> void:
 	var steps := 0
 	while _accum >= TICK_SEC and steps < MAX_TICKS_PER_FRAME:
 		var p1: InputFrame = ai[0].decide(state) if config.demo else KbmInput.sample()
-		var inputs: Array[InputFrame] = [p1, ai[1].decide(state)]
+		var p2: InputFrame = KbmInput.sample(1) if _hotseat() else ai[1].decide(state)
+		var inputs: Array[InputFrame] = [p1, p2]
 		prev_state = state
 		state = Sim.step(state, inputs)
 		for e in state.events:
@@ -178,6 +195,8 @@ func _render(delta: float, alpha: float) -> void:
 		if charging and Engine.get_process_frames() % 36 == 0:
 			sfx.play("charge", -8.0)
 	_update_orbs(delta)
+	if hitboxes.visible:
+		hitboxes.update(state)
 	camera.follow(positions, delta)
 	hud.update(state, delta)
 
@@ -339,8 +358,8 @@ func _on_event(e: Dictionary) -> void:
 			hud.announce("", "THROW BREAK", 0.5)
 			sfx.play("perfect", quiet - 3.0)
 		&"no_ki":
-			if who == 0 and not demo:
-				hud.announce("", "not enough Ki", 0.35)
+			if (who == 0 or _hotseat()) and not demo:
+				hud.announce("", ("P%d: " % (who + 1) if _hotseat() else "") + "not enough Ki", 0.35)
 				sfx.play("no_ki")
 		&"fight":
 			if not demo:
@@ -362,8 +381,13 @@ func _on_event(e: Dictionary) -> void:
 			var sub := "DRAW"
 			if e.who != 2:
 				sub = "You take the round" if e.who == 0 else "Rival takes the round"
+				if _hotseat():
+					sub = "Player %d takes the round" % (e.who + 1)
 			hud.announce(title, sub, 1.4)
 			sfx.play("ko", quiet)
 		&"match_end":
 			camera.close_up(e.who, 3.5)
-			hud.announce("VICTORY" if e.who == 0 else "DEFEAT", "", 2.2)
+			var verdict := "VICTORY" if e.who == 0 else "DEFEAT"
+			if _hotseat():
+				verdict = "PLAYER %d" % (e.who + 1)
+			hud.announce(verdict, "", 2.2)
