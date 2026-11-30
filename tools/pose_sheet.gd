@@ -1,5 +1,5 @@
 extends SceneTree
-## Visual check of every attack at its contact tick, side view.
+## Visual check of every attack at its contact tick and every throw as a pair, side view.
 ## godot --path . --script res://tools/pose_sheet.gd -- <out.png> <fighter 0|1> [phase 0 startup half, 1 contact]
 
 var _frame := 0
@@ -12,6 +12,7 @@ var _phase := 1.0
 var _state := GameState.create(1)
 const COLS := 5
 const CELL := Vector2i(256, 240)
+const THROW_TICKS := [8, 28, 46]
 
 
 func _initialize() -> void:
@@ -22,7 +23,10 @@ func _initialize() -> void:
 	for n: String in AnimMap.MOVES:
 		if AnimMap.MOVES[n][_char] != null:
 			_names.append(n)
-	_names.append_array(["idle", "block", "hit", "launched", "knockdown", "getup", "throw"])
+	_names.append_array(["idle", "block", "hit", "launched", "knockdown", "getup"])
+	for n: String in AnimMap.THROWS:
+		for tick: int in THROW_TICKS:
+			_names.append("%s:%d" % [n, tick])
 	var stage := Stage.new()
 	root.add_child(stage)
 	for i in 2:
@@ -66,8 +70,17 @@ func _process(_d: float) -> bool:
 	f.action_tick = 10
 	var actions := {"block": FighterState.Action.BLOCK, "hit": FighterState.Action.HITSTUN,
 		"launched": FighterState.Action.LAUNCHED, "knockdown": FighterState.Action.KNOCKDOWN,
-		"getup": FighterState.Action.GETUP, "throw": FighterState.Action.THROWING}
-	if AnimMap.MOVES.has(n):
+		"getup": FighterState.Action.GETUP}
+	var throwing := n.begins_with("throw_")
+	var rival := _state.fighters[1]
+	if throwing:
+		f.action = FighterState.Action.THROWING
+		f.stun = 1
+		f.move_id = Moves.id_of(n.get_slice(":", 0))
+		f.action_tick = int(n.get_slice(":", 1))
+		rival.action = FighterState.Action.THROWN
+		rival.action_tick = f.action_tick
+	elif AnimMap.MOVES.has(n):
 		var m := Moves.get_move(Moves.id_of(n))
 		f.action = FighterState.Action.ATTACK
 		f.move_id = Moves.id_of(n)
@@ -80,14 +93,16 @@ func _process(_d: float) -> bool:
 			f.action_tick = 36
 		if n == "launched":
 			f.pos_y = 900
-		if n == "throw":
-			f.stun = 1
-			f.action_tick = 30
 	for i in 2:
 		var v := _views[i]
-		v.position = Vector3(-0.65 if i == 0 else 0.85, f.pos_y * 0.001 if i == 0 else 0.0, 0)
+		# throws hold the pair at the sim's 800 mm
+		var x := -0.4 if throwing else -0.65
+		if i == 1:
+			x = 0.4 if throwing else 0.85
+		v.position = Vector3(x, f.pos_y * 0.001 if i == 0 else 0.0, 0)
 		v.rotation.y = PI * 0.5 if i == 0 else -PI * 0.5
-		var pose := AnimMap.pose(_state, i, 0.3) if i == 0 else {"clip": "idle", "time": 0.2, "blend": 0.0, "loop": true}
+		var pose := AnimMap.pose(_state, i, 0.3) if i == 0 or throwing \
+			else {"clip": "idle", "time": 0.2, "blend": 0.0, "loop": true}
 		v.apply(pose, 1.0, i == 0 and f.pos_y > 0)
 	if _frame % 4 == 0:
 		var old := root.get_node_or_null("tag")

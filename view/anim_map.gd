@@ -30,6 +30,16 @@ const MOVES := {
 	"mei_super": [null, ["knee_combo", 0.55, 1.07, 4.6, 3.9]],
 }
 
+## Connected throws, keyed by the thrower's move. Clip seconds: attacker plays start to
+## contact until the release tick then on to end; victim plays start to end until release.
+const THROWS := {
+	"throw_neutral": {"attacker": ["throw", 1.9, 2.95, 3.6], "victim": ["thrown", 1.9, 2.95]},
+	"throw_slam": {"attacker": ["takedown", 0.15, 1.45, 2.3], "victim": ["taken_down", 0.15, 1.3]},
+	"throw_fwd": {"attacker": ["mma_kick", 0.2, 0.67, 1.3], "victim": ["hit_body", 0.0, 0.45]},
+	"throw_left": {"attacker": ["spin_kick", 0.95, 1.9, 2.8], "victim": ["hit_body", 0.0, 0.45]},
+	"throw_right": {"attacker": ["roundhouse", 0.4, 1.05, 1.75], "victim": ["hit_body", 0.0, 0.45]},
+}
+
 
 ## Returns {clip, time, blend, speed_key}. `clock` is a free-running view time for loops.
 static func pose(s: GameState, i: int, clock: float) -> Dictionary:
@@ -113,9 +123,15 @@ static func pose(s: GameState, i: int, clock: float) -> Dictionary:
 		A.THROWING:
 			if f.stun == 0:
 				return _p("knee_combo", 0.2 + minf(0.5, t * 1.8), 0.05)
-			return _p("knee_combo", 0.5 + t * 2.4, 0.08)
+			var m := Moves.get_move(f.move_id)
+			var c: Array = THROWS[m.name].attacker
+			var time: float = lerpf(c[1], c[2], f.action_tick / float(m.startup)) if f.action_tick <= m.startup \
+				else lerpf(c[2], c[3], minf(1.0, (f.action_tick - m.startup) / float(m.recovery)))
+			return _p(c[0], time, 0.08)
 		A.THROWN:
-			return _p("hit_body", fmod(t * 2.4, 0.9), 0.06)
+			var m := Moves.get_move(s.fighters[1 - i].move_id)
+			var c: Array = THROWS[m.name].victim
+			return _p(c[0], lerpf(c[1], c[2], minf(1.0, f.action_tick / float(m.startup))), 0.08)
 		A.ATTACK:
 			var m := Moves.get_move(f.move_id)
 			var e: Array = MOVES[m.name][f.char_id]

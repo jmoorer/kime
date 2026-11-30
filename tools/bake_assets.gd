@@ -17,6 +17,8 @@ const CLIPS := {
 	"low_kick": "c9cd28fc", "rising": "c9c7a617", "box_upper": "c9c70319",
 	"fireball": "c9c69cbf", "combo": "c9caf5b4", "butterfly": "c9c62882",
 	"knee_combo": "c9c7a323", "throw": "c9c7a795", "thrown": "c9c7a914",
+	# newer downloads are named by an export hash, not the id (c9cd05cf and c9cd0691)
+	"takedown": "010c87dd0118392d13cd", "taken_down": "0319eefd70f9564c8b32",
 	"hit_light": "c9cb033b", "hit_mid": "c9cb06f7", "hit_body": "c9cafdf9",
 	"hit_big": "c9cb01c1", "launched": "c9cdb4c8", "knockdown": "c9c725f7",
 	"getup": "c9c7276e", "block": "c9c71e73", "block_hit": "c9caf317",

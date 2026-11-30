@@ -725,3 +725,12 @@ func test_ai_throws_toward_the_edge() -> bool:
 	assert_eq(ai._throw_mask(s.fighters[0], s.fighters[1]) in [0, I.BACK], true, "centre")
 	return true
 
+
+func test_every_throw_has_animation() -> bool:
+	var lib: AnimationLibrary = load("res://assets/baked/anims.res")
+	for n: String in ["throw_neutral", "throw_fwd", "throw_slam", "throw_left", "throw_right"]:
+		assert_eq(AnimMap.THROWS.has(n), true, n)
+		for who: String in ["attacker", "victim"]:
+			assert_eq(lib.has_animation(AnimMap.THROWS.get(n, {}).get(who, ["?"])[0]), true, n + " " + who)
+	return true
+
