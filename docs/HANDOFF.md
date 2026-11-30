@@ -42,4 +42,5 @@ An original 3D third-person 1v1 martial-arts fighter. It has the feel of tournam
 - Are the frame-data and damage numbers just starting values to tune? *Assumed yes.*
 
 ## Recommended next step
-Start **M1** in ROADMAP.md. Build the deterministic sim core and the replay hash test first, then movement, then the light and heavy attacks and block on one Mixamo model. Publish a web build to GitHub Pages in week 1 to catch any export problems early.
+Run the [fight-feel plan](superpowers/plans/2026-11-30-fight-feel.md) (spec: [fight feel](superpowers/specs/2026-11-30-fight-feel-design.md)), then the M2 playtest gate in ROADMAP.md. M1–M3 code gaps are already closed.
+The [technique pool](superpowers/plans/2026-11-30-technique-pool.md) waits for M4; recheck it against the code before starting.

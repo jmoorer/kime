@@ -2,6 +2,7 @@
 
 Budget: about **20 hours a week**, solo, with AI help on code. **[C]** The week counts below are estimates **[P]**. Animation, not code, is the main schedule risk.
 Total to beta is about **51 weeks, roughly 12 months** (Tournament Run adds about 3 weeks). Every milestone ends with a playable web build.
+The fight-feel step and the technique pool (both added 2026-11-30) add a rough **6–11 weeks** to that total. The week numbers in the headings below do not include them.
 
 ## M1: Core mechanic prototype (weeks 1–6)
 **Goal:** prove the combat runs on a deterministic tick and that hitting things feels good.
@@ -11,6 +12,11 @@ Total to beta is about **51 weeks, roughly 12 months** (Tournament Run adds abou
 - Light string, heavy, block, a hit reaction and a KO, using one Mixamo model for both fighters
 - Data-driven move format with per-tick hitboxes, plus a debug hitbox view
 - **Done when:** the web build runs at 60 fps, the replay hash test passes over 10,000 ticks, and a 2-player hotseat test on one keyboard feels punchy.
+
+## Fight feel (before the M2 gate, about 2–3 weeks)
+Added 2026-11-30, from the Serpent X prototype. Spec: [fight feel](superpowers/specs/2026-11-30-fight-feel-design.md). Plan: [tasks](superpowers/plans/2026-11-30-fight-feel.md).
+- [ ] 18 m ring, longer and stronger charged Palm Burst with effects, four directional throws
+- **Done when:** the plan's tests pass and the web build holds 60 fps. The M2 playtest gate then runs on this build.
 
 ## M2: Playable core loop (weeks 7–12)
 **Goal:** the full exchange loop is fun with grey boxes.
@@ -36,6 +42,7 @@ Total to beta is about **51 weeks, roughly 12 months** (Tournament Run adds abou
 - **Tournament Run** (about 3 to 4 weeks): `run/` module, seeded bracket, Training upgrade screen, about 24 upgrades, opponent upgrades, results and best-run record
 - **Pivot checkpoint:** after 5 or more playtesters try runs, decide to keep it or fall back to a plain 5-fight Arcade ladder (2 to 3 days)
 - Training mode, Options with rebinding, "How to play"
+- **Technique pool** (about 4–8 weeks, added 2026-11-30): 10 techniques learned during a Tournament Run, plus a free starting ki attack. Starts only after the M2 gate. [Spec](superpowers/specs/2026-11-30-technique-pool-design.md), [plan](superpowers/plans/2026-11-30-technique-pool.md). If the pivot checkpoint drops the run, the pool has no home: decide then.
 - Music and the full SFX pass
 - **Done when:** everything in the Beta bucket exists, even if it's rough.
 
