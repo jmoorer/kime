@@ -56,7 +56,7 @@ func _environment() -> void:
 	sun.shadow_enabled = true
 	# one split: the default four redraw both 49k-triangle bots four times
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 24.0
+	sun.directional_shadow_max_distance = 30.0
 	add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-15, -140, 0)
@@ -146,13 +146,19 @@ func _ring() -> void:
 			_cyl(0.05, 0.55, 0.4, at + Vector3(0, 1.9, 0), Color(0.18, 0.12, 0.16), 4)
 
 
+## How far scenery sits beyond where it was authored, for a 13 m ring.
+func _outset() -> float:
+	return (Sim.RING_HALF - 6500) * 0.001
+
+
 func _grounds() -> void:
+	var out := _outset()
 	var ground := PlaneMesh.new()
 	ground.size = Vector2(220, 220)
 	_mesh(ground, Vector3(0, -0.8, 0), mat(Color(0.34, 0.46, 0.24)))
 	var sand := CylinderMesh.new()
-	sand.top_radius = 12.5
-	sand.bottom_radius = 12.5
+	sand.top_radius = 12.5 + out
+	sand.bottom_radius = 12.5 + out
 	sand.height = 0.02
 	_mesh(sand, Vector3(0, -0.79, 0), mat(Color(0.76, 0.62, 0.42)))
 	# temple halls on two sides, gates on the others
@@ -161,19 +167,20 @@ func _grounds() -> void:
 		pivot.rotation.y = side * PI * 0.5
 		add_child(pivot)
 		if side % 2 == 0:
-			_temple(pivot, Vector3(0, -0.8, -24))
+			_temple(pivot, Vector3(0, -0.8, -24 - out))
 		else:
-			_gate(pivot, Vector3(0, -0.8, -19))
+			_gate(pivot, Vector3(0, -0.8, -19 - out))
+		var banner_z := -17.2 - out
 		for k in 9:
-			var x := -20.0 + k * 5.0
-			_cyl(0.06, 0.06, 4.0, Vector3(x, 1.2, -17.2), Color(0.25, 0.16, 0.12), 6, pivot)
+			var x := (-4 + k) * (5.0 + out * 0.25)
+			_cyl(0.06, 0.06, 4.0, Vector3(x, 1.2, banner_z), Color(0.25, 0.16, 0.12), 6, pivot)
 			var color: Color = [Color(0.75, 0.12, 0.1), Color(0.95, 0.75, 0.2), Color(0.12, 0.45, 0.55)][k % 3]
-			_box(Vector3(0.9, 1.9, 0.05), Vector3(x + 0.5, 2.1, -17.2), color, pivot)
+			_box(Vector3(0.9, 1.9, 0.05), Vector3(x + 0.5, 2.1, banner_z), color, pivot)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	for k in 70:
 		var a := rng.randf() * TAU
-		var r := rng.randf_range(27, 48)
+		var r := rng.randf_range(27, 48) + out
 		var at := Vector3(cos(a) * r, -0.8, sin(a) * r)
 		var h := rng.randf_range(2.0, 5.0)
 		_cyl(0.2, 0.3, h * 0.5, at + Vector3(0, h * 0.25, 0), Color(0.3, 0.2, 0.14), 6)
@@ -212,13 +219,15 @@ func _gate(parent: Node, at: Vector3) -> void:
 func _crowd() -> void:
 	crowd_material.shader = CROWD
 	var seats: Array[Transform3D] = []
+	var out := _outset()
+	var extra := roundi(out / 0.72) ## more seats per half row, to fill the longer risers
 	for side in 4:
 		for row in 4:
 			var basis := Basis(Vector3.UP, side * PI * 0.5)
-			var z := -(11.0 + row * 1.15)
-			_box(Vector3(2.0 * (11.0 + row * 0.8), 0.45, 1.1),
+			var z := -(11.0 + out + row * 1.15)
+			_box(Vector3(2.0 * (11.0 + out + row * 0.8), 0.45, 1.1),
 				basis * Vector3(0, -0.8 + row * 0.45 + 0.2, z), Color(0.36, 0.24, 0.18)).basis = basis
-			for k in range(-14 - row, 15 + row):
+			for k in range(-14 - extra - row, 15 + extra + row):
 				if (k * 7 + row * 3 + side) % 11 == 0 or absi(k) < 2:
 					continue
 				var p := Vector3(k * 0.72 + 0.1 * sin(k * 12.9 + row), -0.8 + row * 0.45 + 0.85, z)

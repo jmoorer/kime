@@ -592,3 +592,19 @@ func test_ring_out_victim_lands_and_stops() -> bool:
 	s = _go(s, 0, 0, 60)
 	assert_eq(s.fighters[1].pos_x, x, "stays put")
 	return true
+
+
+func test_ring_size_and_ring_out_reach() -> bool:
+	assert_eq(Sim.RING_HALF, 9000, "18 m ring")
+	var s := _fight()
+	s.fighters[0].pos_x = Sim.RING_HALF - 4300
+	s.fighters[1].pos_x = Sim.RING_HALF - 3000
+	s = _go(s, I.FORWARD | I.HEAVY)
+	s = _go(s, 0, 0, 100)
+	assert_eq(s.round_reason, 1, "forward heavy rings out from 3 m inside")
+	s = _fight()
+	s = _go(s, I.FORWARD | I.HEAVY)
+	s = _go(s, 0, 0, 100)
+	assert_eq(s.phase, GameState.Phase.FIGHT, "no ring out from the centre")
+	assert_eq(s.fighters[1].health < 1000, true, "centre heavy connected")
+	return true

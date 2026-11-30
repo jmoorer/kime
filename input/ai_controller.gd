@@ -190,7 +190,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 		return
 
 	var edge := Sim.RING_HALF - maxi(absi(me.pos_x), absi(me.pos_z))
-	if edge < 2000 and edge_of(opp) > edge and _roll(25 + difficulty * 32):
+	if edge < 2600 and edge_of(opp) > edge and _roll(25 + difficulty * 32):
 		var dir := _toward_center(me)
 		_press(dir)
 		_hold(0, 1)
@@ -250,7 +250,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 					_press(I.TECH_2 if me.ki >= 200 else I.TECH_1, 20)
 	else:
 		var blocking: bool = seen.action == A.BLOCK
-		match _pick({&"light": 40, &"launcher": 12, &"sweep": 8, &"smash": 8 + (18 if edge_of(opp) < 1800 else 0),
+		match _pick({&"light": 40, &"launcher": 12, &"sweep": 8, &"smash": 8 + (18 if edge_of(opp) < 2500 else 0),
 				&"throw": 8 + (30 if blocking else 0), &"guard": 8 + difficulty * 3, &"back": 8, &"circle": 6}):
 			&"light":
 				_press(I.LIGHT, 9)

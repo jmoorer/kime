@@ -8,7 +8,7 @@ const I := preload("res://sim/input_frame.gd")
 const P := GameState.Phase
 
 const TICKS_PER_SECOND := 60
-const RING_HALF := 6500
+const RING_HALF := 9000
 const OUT_FLOOR := -800 ## ground outside the raised ring
 const START_X := 2000
 const INTRO_TICKS := 110
