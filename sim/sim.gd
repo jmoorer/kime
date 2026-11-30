@@ -758,10 +758,12 @@ static func _push_apart(s: GameState) -> void:
 	for k in 2:
 		var f := s.fighters[k]
 		var sgn := -1 if k == 0 else 1
-		var inside := _inside(f.pos_x, f.pos_z)
+		# decided before the push: once outside, the lower floor reads as airborne
+		var held_in := _inside(f.pos_x, f.pos_z) and not f.airborne() \
+			and f.action not in [A.HITSTUN, A.LAUNCHED]
 		f.pos_x += sgn * nx * push / 1000
 		f.pos_z += sgn * nz * push / 1000
-		if inside and not f.airborne():
+		if held_in:
 			f.pos_x = clampi(f.pos_x, -RING_HALF, RING_HALF)
 			f.pos_z = clampi(f.pos_z, -RING_HALF, RING_HALF)
 

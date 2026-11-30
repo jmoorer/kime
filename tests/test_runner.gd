@@ -753,3 +753,14 @@ func test_ringed_out_fighter_is_drawn_short_of_the_stands() -> bool:
 	assert_eq(Match.world_pos(edge), Vector3(edge) * 0.001, "near the ring is drawn where it is")
 	return true
 
+
+func test_walking_never_pushes_a_rival_off_the_ring() -> bool:
+	for blocking: int in [0, I.BLOCK]:
+		var s := _fight()
+		s.fighters[0].pos_x = Sim.RING_HALF - 1000
+		s.fighters[1].pos_x = Sim.RING_HALF - 10
+		s = _go(s, I.FORWARD, blocking, 120)
+		assert_eq(s.phase, GameState.Phase.FIGHT, "no ring out from a shove (rival %d)" % blocking)
+		assert_eq(s.fighters[1].pos_x <= Sim.RING_HALF, true, "rival stays on the ring")
+	return true
+
