@@ -43,6 +43,7 @@ Added 2026-11-30, from the Serpent X prototype. Spec: [fight feel](superpowers/s
 - **Pivot checkpoint:** after 5 or more playtesters try runs, decide to keep it or fall back to a plain 5-fight Arcade ladder (2 to 3 days)
 - Training mode, Options with rebinding, "How to play"
 - **Technique pool** (about 4–8 weeks, added 2026-11-30): 10 techniques learned during a Tournament Run, plus a free starting ki attack. Starts only after the M2 gate. [Spec](superpowers/specs/2026-11-30-technique-pool-design.md), [plan](superpowers/plans/2026-11-30-technique-pool.md). If the pivot checkpoint drops the run, the pool has no home: decide then.
+- **Opponent choice** (idea, parked 2026-11-30, not sized): Hades-style doors before fights 1 to 4. Pick between a safe opponent and a harder one that pays a better reward, such as a guaranteed rare scroll. Revisit after the technique pool, since doors could also offer techniques. Open question: does "harder" mean extra visible opponent scrolls (leaning this way), a higher AI step, or both? The Final stays fixed.
 - Music and the full SFX pass
 - **Done when:** everything in the Beta bucket exists, even if it's rough.
 
