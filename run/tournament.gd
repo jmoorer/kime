@@ -2,19 +2,33 @@ class_name Tournament
 extends RefCounted
 ## Tournament Run (GDD §8.1). Builds match configs and reads results. The sim never
 ## imports this, so the whole mode can be deleted without touching combat.
+## Addendum experiment: opponents are generated contestants (kit, body, palette, AI
+## personality, scrolls, name) and the last three fights are an 8-person bracket.
 
 const ROUNDS := ["Preliminary 1", "Preliminary 2", "Quarterfinal", "Semifinal", "Final"]
 const DIFFICULTY := [0, 1, 1, 2, 2]
 const OPPONENT_UPGRADES := [0, 1, 1, 2, 3]
+const QUALIFIERS := 2 ## fights before the bracket
 const SAVE := "user://best_run.cfg"
+const FIRST := ["Ka", "Ro", "Shi", "Ta", "Mi", "Ze", "Ha", "Ku", "Ri", "So", "Ya", "No", "Fu", "Ga", "To", "Ise", "Ura", "Ken"]
+const END := ["n", "ra", "ki", "to", "ya", "ro", "shi", "ma", "ru", "zo", "ji", "ko", "dai", "ne"]
+## Titles name a school, never the personality, so the player has to read it from play.
+const SCHOOLS := ["Red Pine School", "Hollow Reed Dojo", "Ninefold Gate", "Salt Wind Hall",
+	"Lantern Hill", "Copper Bell Temple", "Low River Dojo", "Ash Crane School", "Far Cliff Hall",
+	"Stone Orchard", "White Kite Dojo", "Ember Valley"]
 
 var seed_value: int
 var rng: int
 var fighter: int
 var fight := 0
 var taken: Array[int] = []
-var opponent := 0
-var opponent_taken: Array[int] = []
+var qualifiers: Array[Dictionary] = []
+## Bracket entrants. Slot 0 is the player.
+var field: Array[Dictionary] = []
+## Field slots still alive at each stage of the bracket: 8, then 4, 2, 1.
+var stages: Array = []
+var opponent: Dictionary = {}
+var opponent_taken: Array = []
 var picks_left := 0
 
 
@@ -22,6 +36,12 @@ func _init(p_fighter: int, p_seed: int) -> void:
 	fighter = p_fighter
 	seed_value = p_seed
 	rng = p_seed if p_seed != 0 else 1
+	for k in QUALIFIERS:
+		qualifiers.append(_contestant())
+	field.append({"name": "You", "title": "", "player": true})
+	for k in 7:
+		field.append(_contestant())
+	stages.append(range(8))
 	_roll_opponent()
 
 
@@ -30,12 +50,40 @@ func _next(n: int) -> int:
 	return rng % n
 
 
+func _contestant() -> Dictionary:
+	var name := ""
+	while name == "" or _taken_name(name):
+		name = FIRST[_next(FIRST.size())] + END[_next(END.size())]
+	var hue := _next(1000) / 1000.0
+	var accent := fmod(hue + 0.2 + _next(600) / 1000.0, 1.0)
+	return {
+		"name": name,
+		"title": SCHOOLS[_next(SCHOOLS.size())],
+		"kit": _next(Moves.TECHS.size()),
+		"body": _next(2),
+		"personality": _next(AIController.PERSONALITIES.size()),
+		"palette": [Color.from_hsv(hue, 0.1 + _next(55) / 100.0, 0.4 + _next(55) / 100.0),
+			Color.from_hsv(accent, 0.8, 0.85), Color.from_hsv(accent, 0.7, 1.0)],
+		"taken": [],
+	}
+
+
+func _taken_name(name: String) -> bool:
+	for c in qualifiers + field:
+		if c.name == name:
+			return true
+	return false
+
+
 func _roll_opponent() -> void:
-	# never the same opponent twice in a row (two fighters, so they alternate)
-	opponent = _next(2) if fight == 0 else 1 - opponent
-	opponent_taken.clear()
+	if fight < QUALIFIERS:
+		opponent = qualifiers[fight]
+	else:
+		opponent = field[stages[fight - QUALIFIERS][1]]
+	# scrolls they won on the way here
 	for k in OPPONENT_UPGRADES[fight]:
-		opponent_taken.append(_draw(opponent_taken))
+		opponent.taken.append(_draw(opponent.taken))
+	opponent_taken = opponent.taken
 
 
 ## One random upgrade id, rares about 20% of the time, respecting stack caps.
@@ -59,8 +107,10 @@ func offers() -> Array[int]:
 
 func match_config() -> Dictionary:
 	return {
-		"chars": [fighter, opponent], "difficulty": DIFFICULTY[fight], "seed": seed_value + fight,
+		"chars": [fighter, opponent.kit], "difficulty": DIFFICULTY[fight], "seed": seed_value + fight,
 		"mods": [Upgrades.build(taken), Upgrades.build(opponent_taken)],
+		"looks": [{}, {"body": opponent.body, "palette": opponent.palette}],
+		"personality": [0, opponent.personality], "names": ["", opponent.name],
 	}
 
 
@@ -69,6 +119,8 @@ func finish_fight(won: bool) -> bool:
 	if not won:
 		_save_best(fight)
 		return false
+	if fight >= QUALIFIERS:
+		_advance_bracket()
 	fight += 1
 	if fight >= ROUNDS.size():
 		_save_best(fight)
@@ -76,6 +128,15 @@ func finish_fight(won: bool) -> bool:
 	picks_left = 2 if fight == 4 else 1
 	_roll_opponent()
 	return true
+
+
+## The player won their pair; the other pairs are decided by a seeded coin flip.
+func _advance_bracket() -> void:
+	var alive: Array = stages[-1]
+	var next := [0]
+	for k in range(2, alive.size(), 2):
+		next.append(alive[k + _next(2)])
+	stages.append(next)
 
 
 func champion() -> bool:

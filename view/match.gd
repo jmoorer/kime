@@ -56,12 +56,14 @@ func _ready() -> void:
 		c.fighter_index = i
 		c.difficulty = config.difficulty
 		c.rng = config.seed * 31 + 17 * i + 5
+		c.personality = config.get("personality", [0, 0])[i]
 		ai.append(c)
 	_stage.training = _training()
 	add_child(_stage)
 	add_child(vfx)
 	for i in 2:
-		var v := FighterView.create(config.chars[i], i == 1 and config.chars[0] == config.chars[1])
+		var v := FighterView.create(config.chars[i], i == 1 and config.chars[0] == config.chars[1],
+			config.get("looks", [{}, {}])[i])
 		add_child(v)
 		views.append(v)
 		var trail := Vfx.Trail.new()
@@ -77,6 +79,7 @@ func _ready() -> void:
 	hud.demo = demo
 	hud.hotseat = _hotseat()
 	hud.training = _training()
+	hud.names = config.get("names", ["", ""])
 	add_child(hud)
 	camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
 	if _training():

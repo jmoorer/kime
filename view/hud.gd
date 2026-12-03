@@ -5,6 +5,7 @@ extends CanvasLayer
 const SCREEN := preload("res://view/shaders/screen.gdshader")
 const NAMES := ["REN", "MEI"]
 
+var names := ["", ""] ## overrides NAMES, e.g. tournament contestants
 var screen_mat := ShaderMaterial.new()
 var lines := 0.0
 var dim := 0.0
@@ -188,7 +189,7 @@ func _draw_bars() -> void:
 			var at := Vector2(size.x - x if m else x, 74)
 			_bars.draw_circle(at, 11, Color(0.05, 0.02, 0.08, 0.9))
 			_bars.draw_circle(at, 7, Color(1.0, 0.55, 0.1) if f.rounds_won > k else Color(0.3, 0.27, 0.32))
-		var name: String = ("P%d " % (i + 1) if hotseat else "") + NAMES[f.char_id]
+		var name: String = ("P%d " % (i + 1) if hotseat else "") + (names[i].to_upper() if names[i] != "" else NAMES[f.char_id])
 		var nx := 44.0 if not m else size.x - 244.0
 		var align := HORIZONTAL_ALIGNMENT_LEFT if not m else HORIZONTAL_ALIGNMENT_RIGHT
 		_bars.draw_string_outline(font, Vector2(nx, 86), name, align, 200, 26, 8, Color(0.05, 0.02, 0.08))

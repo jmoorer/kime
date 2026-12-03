@@ -361,7 +361,55 @@ func test_run_bracket() -> bool:
 		assert_eq(run.finish_fight(true), true, "advances")
 	assert_eq(run.picks_left, 2, "two picks before the final")
 	assert_eq(run.opponent_taken.size(), 3, "final opponent upgrades")
+	assert_eq(run.stages.map(func(a: Array) -> int: return a.size()), [8, 4, 2], "bracket narrows")
+	assert_eq(run.opponent == run.field[run.stages[2][1]], true, "final rival survived the other half")
+	assert_eq(again.qualifiers[0].name, run.qualifiers[0].name, "contestants are seeded")
+	var config := run.match_config()
+	assert_eq(config.personality[1], run.opponent.personality, "rival personality reaches the match")
 	assert_eq(Upgrades.build([0, 0]).heavy_damage_pct, 140, "upgrades stack")
+	return true
+
+
+## Each personality must play visibly differently, or the player cannot read it.
+func test_personalities_differ() -> bool:
+	var rows := []
+	for p in AIController.PERSONALITIES.size():
+		var counts := {"attack": 0, "block": 0, "dodge": 0, "throw": 0, "dist": 0, "ticks": 0}
+		for k in 3:
+			var s := GameState.create(k + 7, [k % 2, (k + 1) % 2])
+			var ais := [AIController.new(), AIController.new()]
+			for i in 2:
+				ais[i].fighter_index = i
+				ais[i].difficulty = AIController.Difficulty.NORMAL
+				ais[i].rng = k * 13 + i + 3
+			ais[1].personality = p
+			var last := -1
+			for t in 60 * 90:
+				var f: Array[InputFrame] = [ais[0].decide(s), ais[1].decide(s)]
+				s = Sim.step(s, f)
+				var me := s.fighters[1]
+				if s.phase == GameState.Phase.FIGHT:
+					counts.ticks += 1
+					counts.dist += Sim._dist(me, s.fighters[0]) / 100
+					if me.action != last:
+						match me.action:
+							FighterState.Action.ATTACK: counts.attack += 1
+							FighterState.Action.BLOCK: counts.block += 1
+							FighterState.Action.DODGE: counts.dodge += 1
+							FighterState.Action.THROWING: counts.throw += 1
+				last = me.action
+				if s.phase == GameState.Phase.MATCH_END:
+					break
+		var per_min := func(n: int) -> int: return n * 3600 / maxi(1, counts.ticks)
+		rows.append([per_min.call(counts.attack), per_min.call(counts.block), per_min.call(counts.dodge),
+			per_min.call(counts.throw), counts.dist / maxi(1, counts.ticks)])
+		print("  %-11s attacks/min %3d  blocks/min %3d  dodges/min %3d  throws/min %3d  avg dist %d dm" % (
+			[AIController.PERSONALITY_NAMES[p]] + rows[-1]))
+	# aggressive attacks most, defensive blocks most, evasive dodges most, opportunist throws most
+	assert_eq(rows[1][0] > rows[0][0] and rows[1][0] > rows[2][0], true, "aggressive attacks more")
+	assert_eq(rows[2][1] > rows[0][1] and rows[2][1] > rows[1][1], true, "defensive blocks more")
+	assert_eq(rows[3][2] > rows[0][2] and rows[3][2] > rows[1][2], true, "evasive dodges more")
+	assert_eq(rows[4][3] > rows[0][3] and rows[4][3] > rows[1][3], true, "opportunist throws more")
 	return true
 
 

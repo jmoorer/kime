@@ -6,6 +6,8 @@ const BLURB := [
 	"All-rounder\nQ Afterimage Step · 1 Ki\nR Palm Burst (hold) · 2 Ki\nF Rising Fang · 1 Ki\nSuper: Hundred Fist Rush",
 	"Speed and rushdown\nQ Flicker · 1 Ki\nR Mirror Rush · 2 Ki\nF Needle Dive · 1 Ki\nSuper: Thousand Image Barrage",
 ]
+## Kit names as tournament styles (addendum §06), one per entry in Moves.TECHS.
+const STYLES := ["Striker", "Rushdown"]
 const DIFFICULTY := ["Easy", "Normal", "Hard"]
 const HOW_TO := """GOAL  Win 2 rounds. Empty the health bar or knock your rival out of the ring.
 
@@ -33,6 +35,7 @@ var _difficulty := 1
 var _mode := "versus"
 var _config := {}
 var _paused := false
+var _reads := [0, 0] ## personalities guessed right, guesses made (addendum experiment)
 
 
 func _ready() -> void:
@@ -84,7 +87,7 @@ func _on_finished(winner: int) -> void:
 		return
 	_match.hud.visible = false
 	if _mode == "run":
-		_after_run_fight(winner == 0)
+		_show_guess(winner == 0)
 		return
 	var title := "YOU WIN" if winner == 0 else "YOU LOSE"
 	if _mode == "hotseat":
@@ -244,7 +247,11 @@ func _show_prefight() -> void:
 	_demo()
 	var box := _new_page(Tournament.ROUNDS[_run.fight].to_upper(), 0.7)
 	_text(box, "Fight %d of 5" % (_run.fight + 1), 24)
-	_text(box, "%s  vs  %s" % [NAMES[_run.fighter], NAMES[_run.opponent]], 40)
+	if _run.fight >= Tournament.QUALIFIERS:
+		_text(box, _bracket_text(), 18)
+	var opp := _run.opponent
+	_text(box, "%s  vs  %s" % [NAMES[_run.fighter], opp.name], 40)
+	_text(box, "of the %s  ·  %s style" % [opp.title, STYLES[opp.kit]], 22).modulate = opp.palette[2].lightened(0.3)
 	_text(box, "Rival difficulty: %s" % DIFFICULTY[Tournament.DIFFICULTY[_run.fight]])
 	_text(box, "Rival scrolls: %s" % _upgrade_names(_run.opponent_taken))
 	_text(box, "Your scrolls: %s" % _upgrade_names(_run.taken))
@@ -256,6 +263,37 @@ func _show_prefight() -> void:
 	_button(box, "Give up", _show_title)
 
 
+## The 8-person bracket as text: one line per stage, the player's pair first.
+func _bracket_text() -> String:
+	var lines: Array[String] = []
+	for alive: Array in _run.stages:
+		var names: Array[String] = []
+		for k in range(0, alive.size(), 2):
+			var pair: Array = alive.slice(k, k + 2).map(func(i: int) -> String: return _run.field[i].name)
+			names.append(" v ".join(pair))
+		lines.append("   |   ".join(names))
+	return "\n".join(lines)
+
+
+## Addendum experiment: guess the rival's personality before it is revealed.
+func _show_guess(won: bool) -> void:
+	var opp := _run.opponent
+	var box := _new_page("HOW DID %s FIGHT?" % opp.name.to_upper(), 0.78)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	for k in AIController.PERSONALITY_NAMES.size():
+		_button(row, AIController.PERSONALITY_NAMES[k], func() -> void:
+			_reads[1] += 1
+			var right: bool = k == opp.personality
+			if right:
+				_reads[0] += 1
+			var reveal := _new_page("RIGHT" if right else "WRONG", 0.78)
+			_text(reveal, "%s fought %s." % [opp.name, AIController.PERSONALITY_NAMES[opp.personality]], 30)
+			_text(reveal, "Rivals read so far: %d of %d" % [_reads[0], _reads[1]])
+			_button(reveal, "Continue", _after_run_fight.bind(won)), 180)
+
+
 func _after_run_fight(won: bool) -> void:
 	if _run.finish_fight(won):
 		_show_upgrades()
@@ -264,6 +302,7 @@ func _after_run_fight(won: bool) -> void:
 	var box := _new_page("TOURNAMENT CHAMPION" if champion else "RUN OVER", 0.75)
 	_text(box, "Fights won: %d of 5" % _run.fight, 30)
 	_text(box, "Scrolls: %s" % _upgrade_names(_run.taken))
+	_text(box, "Rivals read: %d of %d" % _reads)
 	_text(box, "Seed %d" % _run.seed_value, 16)
 	_button(box, "New run", _show_select.bind("run"))
 	_button(box, "Main menu", _show_title)

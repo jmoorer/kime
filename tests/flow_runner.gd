@@ -225,6 +225,10 @@ func _run() -> void:
 		_check(not _main._match.config.demo, "run fight %d starts" % fight)
 		_main._match.finished.emit(0)
 		await _wait(3)
+		if fight == 0:
+			await _shot("guess")
+		await _press("Balanced")
+		await _press("Continue")
 		var picks: int = _main._run.picks_left
 		while fight < 4 and picks > 0:
 			if fight == 0:

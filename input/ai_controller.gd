@@ -10,6 +10,22 @@ const DEFEND := [18, 52, 78]
 const COMBO := [25, 70, 95]
 const TECH_THROW := [5, 30, 65]
 const IDLE_GAP := [55, 12, 3]
+## Personalities (tournament addendum): percent multipliers on action weights and rolls.
+## Missing keys are 100, so BALANCED plays exactly like the AI did before personalities.
+const PERSONALITY_NAMES := ["Balanced", "Aggressive", "Defensive", "Evasive", "Opportunist"]
+const PERSONALITIES := [
+	{},
+	{"idle": 20, "defend": 45, "dodge": 30, "walk": 160, "dash": 300, "back": 0, "guard": 20,
+		"circle": 30, "charge": 20, "light": 170, "smash": 160, "launcher": 150, "combo": 130,
+		"rush": 45},
+	{"idle": 160, "defend": 175, "punish": 1, "guard": 450, "back": 260, "dash": 30, "walk": 50,
+		"jump": 20, "light": 50, "launcher": 40, "throw": 40, "poke": 160, "charge": 200},
+	{"dodge": 500, "circle": 450, "jump": 260, "back": 220, "dash": 160, "zone": 250, "guard": 30,
+		"light": 70, "walk": 40, "defend": 120, "sidestep": 90},
+	{"throw": 450, "smash": 300, "sweep": 220, "light": 60, "launcher": 60, "edge": 220,
+		"walk": 150, "tech_throw": 200},
+]
+
 ## [direction, mm travelled] for the throws that can carry someone out; the slam cannot.
 const THROW_TRAVEL := [[I.FORWARD, 5500], [0, 2600], [I.LEFT, 3800], [I.RIGHT, 3800]]
 
@@ -17,6 +33,7 @@ const A := FighterState.Action
 const I := preload("res://sim/input_frame.gd")
 
 var difficulty: Difficulty = Difficulty.NORMAL
+var personality := 0 ## index into PERSONALITIES
 var fighter_index: int = 1
 var rng := 977
 var _history: Array[Dictionary] = []
@@ -31,10 +48,21 @@ func _roll(pct: int) -> bool:
 	return rng % 100 < pct
 
 
+## A percent chance or weight scaled by the personality.
+func _pct(key: String, base: int) -> int:
+	return base * PERSONALITIES[personality].get(key, 100) / 100
+
+
+## A weight only some personalities have (0 for the rest), so BALANCED is unchanged.
+func _bonus(key: String) -> int:
+	return PERSONALITIES[personality].get(key, 0)
+
+
 func _pick(weights: Dictionary) -> StringName:
 	var total := 0
-	for w: int in weights.values():
-		total += w
+	for k: StringName in weights:
+		weights[k] = _pct(k, weights[k])
+		total += weights[k]
 	rng = SimRng.next(rng)
 	var r := rng % maxi(1, total)
 	for k: StringName in weights:
@@ -94,7 +122,7 @@ func _react(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 	if me.action == A.THROWN:
 		if not _grab_rolled:
 			_grab_rolled = true
-			if _roll(TECH_THROW[difficulty]):
+			if _roll(_pct("tech_throw", TECH_THROW[difficulty])):
 				_plan.clear()
 				_press(I.THROW)
 		return
@@ -123,16 +151,16 @@ func _react(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 		if seen.tick <= m.startup + 4 and not m.projectile \
 				and me.action in [A.IDLE, A.BLOCK, A.DASH, A.CHARGE]:
 			_seen_attack = seen.key
-			if _roll(DEFEND[difficulty]):
+			if _roll(_pct("defend", DEFEND[difficulty])):
 				_plan.clear()
 				_combo_step = -1
-				if not m.super and _roll([4, 14, 32][difficulty]):
+				if not m.super and _roll(_pct("dodge", [4, 14, 32][difficulty])):
 					_press(I.BLOCK | (I.LEFT if _roll(50) else I.RIGHT), 6)
 				elif m.super:
 					_hold(I.BLOCK, 100)
 				else:
 					_hold(I.BLOCK, 16 + m.active + (24 if m.hits > 1 else 0))
-					if difficulty == Difficulty.HARD:
+					if difficulty == Difficulty.HARD or PERSONALITIES[personality].has("punish"):
 						_press(I.LIGHT, 8)
 	for k in GameState.MAX_PROJECTILES:
 		var at := k * GameState.PROJECTILE_STRIDE
@@ -141,7 +169,7 @@ func _react(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 		var dx := state.projectiles[at + 2] - me.pos_x
 		var dz := state.projectiles[at + 4] - me.pos_z
 		if Collision.isqrt(dx * dx + dz * dz) < 1900 and me.action in [A.IDLE, A.BLOCK] \
-				and _roll(DEFEND[difficulty] / 5):
+				and _roll(_pct("defend", DEFEND[difficulty]) / 5):
 			_plan.clear()
 			if _roll(50):
 				_press(I.BLOCK | I.LEFT, 10)
@@ -154,7 +182,7 @@ func _follow_up(me: FighterState, opp: FighterState) -> void:
 	if _combo_step == me.move_id or me.move_tick < m.startup:
 		return
 	_combo_step = me.move_id
-	if not _roll(COMBO[difficulty]):
+	if not _roll(_pct("combo", COMBO[difficulty])):
 		return
 	_plan.clear()
 	var name: String = m.name
@@ -180,7 +208,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 	_combo_step = -1
 	if me.action not in [A.IDLE, A.BLOCK, A.AIR, A.CHARGE]:
 		return
-	if _roll(IDLE_GAP[difficulty]):
+	if _roll(_pct("idle", IDLE_GAP[difficulty])):
 		_hold(0, 8)
 		return
 	var strafe := I.LEFT if _roll(50) else I.RIGHT
@@ -232,7 +260,8 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 			&"circle": _hold(strafe, 20)
 	elif dist > 1700:
 		match _pick({&"walk": 40, &"dash": 20, &"jump": 15, &"circle": 15, &"poke": 10,
-				&"tech": 12 if tech and me.ki >= 100 else 0}):
+				&"tech": 12 if tech and me.ki >= 100 else 0, &"rush": _bonus("rush"),
+				&"sidestep": _bonus("sidestep")}):
 			&"walk": _hold(I.FORWARD, 10)
 			&"dash":
 				_press(I.FORWARD)
@@ -245,6 +274,14 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 				_press(I.HEAVY, 8)
 			&"circle": _hold(strafe, 16)
 			&"poke": _press(I.FORWARD | I.HEAVY, 20)
+			&"rush":
+				_press(I.FORWARD)
+				_hold(0, 1)
+				_press(I.FORWARD, 8)
+				_press(I.LIGHT, 8)
+				_press(I.LIGHT, 8)
+				_press(I.LIGHT, 8)
+			&"sidestep": _sidestep(strafe)
 			&"tech":
 				if me.char_id == 1:
 					_press(I.TECH_1 if _roll(40) else I.TECH_2, 12)
@@ -252,11 +289,12 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 					_press(I.TECH_2 if me.ki >= 200 else I.TECH_1, 20)
 	else:
 		var blocking: bool = seen.action == A.BLOCK
-		match _pick({&"light": 40, &"launcher": 12, &"sweep": 8, &"smash": 8 + (18 if edge_of(opp) < 2500 else 0),
-				&"throw": 8 + (30 if blocking else 0), &"guard": 8 + difficulty * 3, &"back": 8, &"circle": 6}):
+		match _pick({&"light": 40, &"launcher": 12, &"sweep": 8, &"smash": 8 + (_pct("edge", 18) if edge_of(opp) < 2500 else 0),
+				&"throw": 8 + (30 if blocking else 0), &"guard": 8 + difficulty * 3, &"back": 8, &"circle": 6,
+				&"sidestep": _bonus("sidestep")}):
 			&"light":
 				_press(I.LIGHT, 9)
-				if _roll(COMBO[difficulty]):
+				if _roll(_pct("combo", COMBO[difficulty])):
 					_press(I.LIGHT, 9)
 			&"launcher": _press(I.BACK | I.HEAVY, 18)
 			&"sweep": _press(strafe | I.HEAVY, 22)
@@ -267,11 +305,20 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 				_hold(mask, 3) ## a buffered throw reads the held direction
 				_hold(0, 17)
 			&"guard": _hold(I.BLOCK, 20)
+			&"sidestep":
+				_sidestep(strafe)
+				_press(I.LIGHT, 9)
 			&"back":
 				_press(I.BACK)
 				_hold(0, 1)
 				_press(I.BACK, 12)
 			&"circle": _hold(strafe, 14)
+
+
+## Block, then a fresh direction press: the sim only dodges on a new press.
+func _sidestep(dir: int) -> void:
+	_hold(I.BLOCK, 2)
+	_press(I.BLOCK | dir, 22)
 
 
 ## Direction that drops the rival farthest outside the ring, else slam or neutral.

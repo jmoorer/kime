@@ -18,6 +18,7 @@ const MAX_GHOSTS := 4 ## each one is a full copy of the bot
 
 var skeleton: Skeleton3D
 var char_id := 0
+var body_id := 0
 var glow := Color.WHITE
 var materials: Array[ShaderMaterial] = []
 var flash := 0.0
@@ -31,15 +32,19 @@ var _hips := 0
 var _tracks := {}
 
 
-static func create(p_char: int, alt: bool = false) -> FighterView:
+## `look` (tournament contestants) may set "body" and "palette" [surface, joints, glow].
+static func create(p_char: int, alt: bool = false, look: Dictionary = {}) -> FighterView:
 	var v := FighterView.new()
 	v.char_id = p_char
-	var body: Node3D = BODIES[p_char].instantiate()
+	v.body_id = look.get("body", p_char % BODIES.size())
+	if look.has("palette"):
+		alt = false
+	var body: Node3D = BODIES[v.body_id].instantiate()
 	v.add_child(body)
 	v.skeleton = body.find_children("*", "Skeleton3D", true, false)[0]
 	v._hips = v.skeleton.find_bone("mixamorig_Hips")
 	v._from_rot.resize(v.skeleton.get_bone_count())
-	var palette: Array = PALETTES[p_char]
+	var palette: Array = look.get("palette", PALETTES[p_char])
 	v.glow = palette[2]
 	var meshes := body.find_children("*", "MeshInstance3D", true, false)
 	for mesh: MeshInstance3D in meshes:
@@ -57,7 +62,7 @@ static func create(p_char: int, alt: bool = false) -> FighterView:
 			mesh.set_surface_override_material(k, mat)
 	if alt:
 		v.glow = Color.from_hsv(fmod(v.glow.h + 0.42, 1.0), 0.75, 1.0)
-	v._add_headband(v.glow if p_char == 1 else Color(0.85, 0.08, 0.05))
+	v._add_headband(v.glow if p_char == 1 or look.has("palette") else Color(0.85, 0.08, 0.05))
 	return v
 
 
@@ -148,7 +153,7 @@ func update_materials(delta: float) -> void:
 func spawn_ghost(parent: Node, color: Color, life: float = 0.35) -> void:
 	if get_tree().get_nodes_in_group(&"ghosts").size() >= MAX_GHOSTS:
 		return
-	var body: Node3D = BODIES[char_id].instantiate()
+	var body: Node3D = BODIES[body_id].instantiate()
 	parent.add_child(body)
 	body.add_to_group(&"ghosts")
 	body.global_transform = (get_child(0) as Node3D).global_transform
