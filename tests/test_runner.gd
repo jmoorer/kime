@@ -465,10 +465,99 @@ func test_run_bracket() -> bool:
 	assert_eq(learner.my_moves(), ["mei_flicker", "mei_rush", "pool_shot", "mei_super"], "replaces F")
 	assert_eq(learner.match_config().mods[0].techs, ["", "", "pool_shot"], "loadout reaches the match")
 	assert_eq(learner.technique_offer(), "", "nothing left to learn")
-	assert_eq(learner.opponent.techs.count("") , 2, "rivals carry one signature technique")
+	assert_eq(learner.opponent.tags.count("signature"), 1, "rivals carry one signature technique")
 	var config := run.match_config()
 	assert_eq(config.personality[1], run.opponent.personality, "rival personality reaches the match")
 	assert_eq(Upgrades.build([0, 0]).heavy_damage_pct, 140, "upgrades stack")
+	return true
+
+
+func test_run_ki_attack_rules() -> bool:
+	for move: String in ["ren_burst", "gr_kiai", "pool_shot", "pool_palm"]:
+		assert_eq(Tournament.is_ki(move), true, move + " is a ki attack")
+	assert_eq(Tournament.is_ki("pool_flash"), false, "flash is not a ki attack")
+	for move: String in Tournament.STARTERS + Tournament.POOL:
+		assert_eq(Match.MOVE_INFO.has(move) and AnimMap.MOVES.has(move), true, move + " has a name and a clip")
+	# Ember Palm lands at close range
+	var m := FighterModifiers.new()
+	m.techs = ["", "pool_palm", ""]
+	var s := _fight(1300, [1, 0])
+	s.mods = [m, FighterModifiers.new()]
+	s.fighters[0].ki = 100
+	s = _go(s, I.TECH_2)
+	s = _go(s, 0, 0, 40)
+	assert_eq(s.fighters[1].health < 1000 and s.fighters[0].ki < 100, true, "ember palm hits: %d" % s.fighters[1].health)
+	# the player: Ren and Goro already have one, Mei and Sora pick a starter
+	assert_eq([0, 1, 2, 3].map(func(k: int) -> bool: return Tournament.new(k, 7).needs_starter()),
+		[false, true, false, true], "who needs a starter")
+	var mei := Tournament.new(1, 7)
+	mei.pick_starter("pool_palm", 1)
+	assert_eq(mei.needs_starter(), false, "starter picked")
+	assert_eq(mei.match_config().mods[0].techs, ["", "pool_palm", ""], "starter reaches the match")
+	assert_eq(mei.learn("pool_flash", 1), false, "only ki slot refuses a non-ki move")
+	assert_eq(mei.my_moves()[1], "pool_palm", "refused learn changes nothing")
+	assert_eq(mei.learn("pool_flash", 0), true, "other slots take it")
+	assert_eq(mei.learn("pool_shot", 1), true, "only ki slot takes another ki attack")
+	assert_eq(mei.tags, ["learned", "learned", ""], "tags follow the slots")
+	assert_eq(Tournament.new(0, 7).learn("pool_bait", 1), false, "Ren keeps Palm Burst")
+	# rivals: always a ki attack, one signature, and one learned technique from the Quarterfinal on
+	var bad: Array[String] = []
+	for seed in 40:
+		var run := Tournament.new(seed % 4, seed + 1)
+		for c: Dictionary in run.qualifiers + run.field.slice(1):
+			if Tournament.ki_slots(Tournament.loadout(c.kit, c.techs)).is_empty():
+				bad.append("%d %s no ki attack" % [seed, c.name])
+			if c.tags.count("signature") != 1 or c.tags.has("learned"):
+				bad.append("%d %s tags %s" % [seed, c.name, c.tags])
+		for fight in 5:
+			var c := run.opponent
+			var moves := Tournament.loadout(c.kit, c.techs)
+			if c.tags.count("learned") != (1 if fight >= Tournament.RIVAL_LEARNS_FROM else 0):
+				bad.append("%d fight %d learned %s" % [seed, fight, c.tags])
+			if Tournament.ki_slots(moves).is_empty() or moves.count(moves[c.tags.find("learned")]) > 1:
+				bad.append("%d fight %d loadout %s" % [seed, fight, moves])
+			for k in 3: ## learning never replaced a ki attack of the kit
+				if Tournament.is_ki(Moves.TECHS[c.kit][k]) and moves[k] != Moves.TECHS[c.kit][k]:
+					bad.append("%d fight %d lost %s" % [seed, fight, Moves.TECHS[c.kit][k]])
+			if fight < 4:
+				run.finish_fight(true)
+		assert_eq(run.match_config().mods[1].techs, run.opponent.techs, "rival loadout reaches the match")
+	assert_eq(bad, [] as Array[String], "rival ki rules")
+	return true
+
+
+func test_weighted_gi() -> bool:
+	var id := Upgrades.LIST.map(func(u: Dictionary) -> String: return u.name).find("Weighted Gi")
+	assert_eq(Upgrades.LIST[id].rare, true, "weighted gi is rare")
+	var gi := Upgrades.build([id])
+	var s := _fight(4000)
+	s.mods = [gi, FighterModifiers.new()]
+	s = _go(s, I.CHARGE, I.CHARGE, 91)
+	assert_eq([s.fighters[0].ki, s.fighters[1].ki], [150, 100], "round 1: Ki 50% faster")
+	var walk := func(mods: FighterModifiers, round_num: int) -> int:
+		var w := _fight(6000)
+		w.mods = [mods, FighterModifiers.new()]
+		w.round_num = round_num
+		var x := w.fighters[0].pos_x
+		w = _go(w, I.FORWARD, 0, 30)
+		return w.fighters[0].pos_x - x
+	var base: int = walk.call(FighterModifiers.new(), 1)
+	var heavy: int = walk.call(gi, 1)
+	var light: int = walk.call(gi, 2)
+	assert_eq(heavy * 100 / base, 79, "round 1 walk about 20%% slower (%d of %d)" % [heavy, base])
+	assert_eq(light * 100 / base, 114, "round 2 walk about 15%% faster (%d of %d)" % [light, base])
+	s = _fight(4000)
+	s.mods = [gi, FighterModifiers.new()]
+	s.round_num = 2
+	s = _go(s, I.CHARGE, 0, 91)
+	assert_eq(s.fighters[0].ki, 100, "round 2: Ki back to normal")
+	# deterministic with the scroll on
+	var runs := []
+	for k in 2:
+		var r := GameState.create(5, [0, 1], [gi, FighterModifiers.new()])
+		r = _run(r, _make_inputs(9, 1200), 0, 1200)
+		runs.append(r.serialize())
+	assert_eq(runs[0] == runs[1], true, "weighted gi replays the same")
 	return true
 
 

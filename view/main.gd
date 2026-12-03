@@ -242,7 +242,10 @@ func _show_select(mode: String) -> void:
 	else:
 		_button(box, "ENTER THE TOURNAMENT", func() -> void:
 			_run = Tournament.new(_chosen, randi() % 900000 + 100000)
-			_show_prefight()).grab_focus.call_deferred()
+			if _run.needs_starter():
+				_show_starter()
+			else:
+				_show_prefight()).grab_focus.call_deferred()
 	_button(box, "Back", _show_title)
 
 
@@ -316,29 +319,30 @@ func _show_guess(won: bool) -> void:
 			_button(reveal, "Continue", _after_run_fight.bind(won)), 180)
 
 
-## One line per technique key: name, Ki cost, and whether it was learned.
-func _move_lines(moves: Array, kit: int, tag: String) -> String:
+## One line per technique key: name, Ki cost, and why it is there (starter, signature, learned).
+func _move_lines(moves: Array, tags: Array) -> String:
 	var keys := ["Q", "R", "F", "Q+R"]
 	var lines: Array[String] = []
 	for k in 4:
 		var m := Moves.get_move(Moves.id_of(moves[k]))
-		var learned: bool = moves[k] != Moves.TECHS[kit][k]
-		lines.append("%s  %s · %d Ki%s" % [keys[k], Match.move_name(moves[k]), m.cost / 100,
-			"  (%s)" % tag if learned else ""])
+		var tag: String = tags[k] if k < 3 else ""
+		lines.append("%s  %s · %d Ki%s%s" % [keys[k], Match.move_name(moves[k]), m.cost / 100,
+			" · ki attack" if m.ki_attack else "", "  (%s)" % tag if tag != "" else ""])
 	return "\n".join(lines)
 
 
 ## Your moves and the rival's, side by side, with what each technique does.
-func _move_columns(box: Node, mine: Array, my_kit: int, theirs: Array, their_kit: int, rival: String) -> void:
+## Tags say per Q, R, F slot why a technique is there; "" is the kit's own move.
+func _move_columns(box: Node, mine: Array, my_tags: Array, theirs: Array, their_tags: Array, rival: String) -> void:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 40)
 	box.add_child(row)
-	for side in [["YOU", mine, my_kit, "learned"], [rival.to_upper(), theirs, their_kit, "signature"]]:
+	for side in [["YOU", mine, my_tags], [rival.to_upper(), theirs, their_tags]]:
 		var col := VBoxContainer.new()
 		row.add_child(col)
 		_text(col, side[0], 22)
-		var l := _text(col, _move_lines(side[1], side[2], side[3]), 17)
+		var l := _text(col, _move_lines(side[1], side[2]), 17)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var notes: Array[String] = []
 		for k in 3:
@@ -352,7 +356,7 @@ func _move_columns(box: Node, mine: Array, my_kit: int, theirs: Array, their_kit
 func _show_moves() -> void:
 	var opp := _run.opponent
 	var box := _new_page("MOVE LISTS", 0.8)
-	_move_columns(box, _run.my_moves(), _run.fighter, Tournament.loadout(opp.kit, opp.techs), opp.kit, opp.name)
+	_move_columns(box, _run.my_moves(), _run.tags, Tournament.loadout(opp.kit, opp.techs), opp.tags, opp.name)
 	_button(box, "Back", _show_prefight)
 
 
@@ -417,6 +421,29 @@ func _show_upgrades(offers: Array[int] = []) -> void:
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
+## Before fight 1, a fighter with no ki attack picks a starter and the key it goes on.
+func _show_starter() -> void:
+	var box := _new_page("CHOOSE A KI TECHNIQUE", 0.8)
+	_text(box, "Your style has no ki attack. Pick one to carry through the run.", 22)
+	var moves := _run.my_moves()
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 30)
+	box.add_child(row)
+	for move: String in Tournament.STARTERS:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 10)
+		row.add_child(col)
+		var m := Moves.get_move(Moves.id_of(move))
+		_text(col, "%s · %d Ki\n%s" % [Match.move_name(move), m.cost / 100, Match.MOVE_INFO[move][1]], 18)
+		for k in 3:
+			var slot := k
+			_button(col, "%s over %s: %s" % [Match.move_name(move), ["Q", "R", "F"][k], Match.move_name(moves[k])],
+				func() -> void:
+					_run.pick_starter(move, slot)
+					_show_prefight(), 420)
+
+
 ## Pick which of Q, R, F a learned technique replaces. The super never changes.
 func _show_learn(tech: String, offers: Array[int]) -> void:
 	var box := _new_page("LEARN %s" % Match.move_name(tech).to_upper(), 0.8)
@@ -425,8 +452,12 @@ func _show_learn(tech: String, offers: Array[int]) -> void:
 	var moves := _run.my_moves()
 	for k in 3:
 		var slot := k
+		if not Tournament.can_learn(moves, tech, k):
+			_text(box, "%s: %s stays, it is your only ki attack" % [["Q", "R", "F"][k], Match.move_name(moves[k])], 18)
+			continue
 		_button(box, "Replace %s: %s" % [["Q", "R", "F"][k], Match.move_name(moves[k])], func() -> void:
-			_run.learn(tech, slot)
+			if not _run.learn(tech, slot):
+				return
 			_run.picks_left -= 1
 			if _run.picks_left > 0:
 				_show_upgrades()
@@ -451,8 +482,9 @@ func _pause() -> void:
 			_resume())
 	var s := _match.state
 	var rival: String = _match.config.get("names", ["", ""])[1]
-	_move_columns(box, Sim.techs_of(s, 0), s.fighters[0].char_id, Sim.techs_of(s, 1),
-		s.fighters[1].char_id, rival if rival != "" else NAMES[s.fighters[1].char_id])
+	var in_run := _mode == "run" and _run != null
+	_move_columns(box, Sim.techs_of(s, 0), _run.tags if in_run else ["", "", ""], Sim.techs_of(s, 1),
+		_run.opponent.tags if in_run else ["", "", ""], rival if rival != "" else NAMES[s.fighters[1].char_id])
 	_button(box, "Controls", _show_pause_help)
 	_button(box, "Quit to menu", _show_title)
 

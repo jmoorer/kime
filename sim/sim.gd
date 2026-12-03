@@ -102,6 +102,18 @@ static func reset_fighter(s: GameState, i: int) -> void:
 	f.ki = mini(FighterState.MAX_KI, maxi(f.ki, s.mods[i].start_round_ki))
 
 
+## Walk and dash speed percent for fighter i this round (Weighted Gi changes it by round).
+static func _move_pct(s: GameState, i: int) -> int:
+	var m := s.mods[i]
+	return 100 + (m.round1_move_pct if s.round_num == 1 else m.later_move_pct)
+
+
+static func _gain_ki(s: GameState, i: int, amount: int) -> void:
+	var f := s.fighters[i]
+	var pct := 100 + (s.mods[i].round1_ki_gain_pct if s.round_num == 1 else 0)
+	f.ki = mini(FighterState.MAX_KI, f.ki + amount * pct / 100)
+
+
 static func max_health(s: GameState, i: int) -> int:
 	return FighterState.MAX_HEALTH + s.mods[i].max_health_bonus
 
@@ -214,7 +226,7 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 			elif blocking:
 				if f.action != A.BLOCK:
 					_enter(f, A.BLOCK)
-				_walk(f, opp, axis, WALK_SPEED[f.char_id] / 2)
+				_walk(f, opp, axis, WALK_SPEED[f.char_id] * _move_pct(s, i) / 100 / 2)
 			elif input.held(I.CHARGE) and f.ki < FighterState.MAX_KI:
 				_enter(f, A.CHARGE)
 				_set_vel(f, 0, 0)
@@ -222,13 +234,13 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 				_enter(f, A.DASH)
 				f.dodge_dir = double_tap
 				var d := _axis(double_tap)
-				var speed := DASH_SPEED * mods.dash_pct / 100
+				var speed := DASH_SPEED * mods.dash_pct / 100 * _move_pct(s, i) / 100
 				_set_vel(f, d.x * speed, d.y * speed)
 				s.events.append({"type": &"dash", "who": i})
 			else:
 				if f.action != A.IDLE:
 					_enter(f, A.IDLE)
-				_walk(f, opp, axis, WALK_SPEED[f.char_id])
+				_walk(f, opp, axis, WALK_SPEED[f.char_id] * _move_pct(s, i) / 100)
 		A.AIR:
 			_face(f, opp)
 			if not _try_actions(s, i, input):
@@ -259,7 +271,7 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 			elif not input.held(I.CHARGE) or f.ki >= FighterState.MAX_KI:
 				_enter(f, A.IDLE)
 			elif f.action_tick % 9 == 8:
-				f.ki = mini(FighterState.MAX_KI, f.ki + 10 * mods.charge_pct / 100)
+				_gain_ki(s, i, 10 * mods.charge_pct / 100)
 		A.BLOCKSTUN:
 			_friction(f)
 			f.stun -= 1
@@ -409,7 +421,7 @@ static func _try_actions(s: GameState, i: int, input: InputFrame) -> bool:
 			_enter(f, A.AIRDASH)
 			f.air_dashes_used += 1
 			f.dodge_dir = input.buttons & DIRS
-			var speed := AIRDASH_SPEED * s.mods[i].dash_pct / 100
+			var speed := AIRDASH_SPEED * s.mods[i].dash_pct / 100 * _move_pct(s, i) / 100
 			_set_vel(f, axis.x * speed, axis.y * speed)
 			f.vel_y = 0
 			s.events.append({"type": &"airdash", "who": i})
@@ -640,8 +652,8 @@ static func _control_throw(s: GameState, i: int) -> void:
 	if f.action_tick == m.startup:
 		var dmg: int = m.damage * s.mods[i].damage_pct / 100
 		opp.health = maxi(0, opp.health - dmg)
-		f.ki = mini(FighterState.MAX_KI, f.ki + 15)
-		opp.ki = mini(FighterState.MAX_KI, opp.ki + dmg / 10)
+		_gain_ki(s, i, 15)
+		_gain_ki(s, 1 - i, dmg / 10)
 		opp.combo_hits = 1
 		opp.combo_damage = dmg
 		opp.juggle = JUGGLE_LIMIT
@@ -887,7 +899,7 @@ static func _evades(s: GameState, i: int, m: Dictionary) -> bool:
 	if t <= 8 + bonus:
 		if f.perfect == 0:
 			f.perfect = 1
-			f.ki = mini(FighterState.MAX_KI, f.ki + s.mods[i].perfect_dodge_ki)
+			_gain_ki(s, i, s.mods[i].perfect_dodge_ki)
 			s.hitstop = 10
 			s.events.append({"type": &"perfect", "who": i, "pos": Vector3i(f.pos_x, f.pos_y, f.pos_z)})
 			_hook(s, i, s.mods[i].on_perfect_dodge)
@@ -925,7 +937,7 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 		def.vel_z = dir_z * push / 1000
 		if m.tech and def.health > 1:
 			def.health = maxi(1, def.health - base / 10)
-		def.ki = mini(FighterState.MAX_KI, def.ki + 5)
+		_gain_ki(s, 1 - i, 5)
 		s.hitstop = maxi(s.hitstop, maxi(2, m.hitstop - 2))
 		s.events.append({"type": &"block", "who": 1 - i, "pos": pos, "strength": 2 if m.heavy or m.tech else 1})
 		return 2
@@ -938,8 +950,8 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 	def.health = maxi(0, def.health - dmg)
 	def.combo_damage += dmg
 	if not m.super and m.cost == 0:
-		att.ki = mini(FighterState.MAX_KI, att.ki + m.ki)
-	def.ki = mini(FighterState.MAX_KI, def.ki + dmg / 10)
+		_gain_ki(s, i, m.ki)
+	_gain_ki(s, 1 - i, dmg / 10)
 	var strength := 1
 	if m.heavy or m.tech:
 		strength = 2

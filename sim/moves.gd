@@ -21,6 +21,7 @@ const DEFAULTS := {
 	"clears_shots": false, ## active ticks wipe out enemy shots close by
 	"unblockable": false, "backstep": 0, ## backstep: mm per tick hopped back as the move starts
 	"recoil": false, ## a shot fired off the ring pushes the shooter back toward it
+	"ki_attack": false, ## counts as a ki attack (run rule: every fighter keeps one)
 }
 
 const TABLE := [
@@ -57,7 +58,8 @@ const TABLE := [
 		"teleport": "side", "invuln": 14},
 	{"name": "ren_burst", "tech": true, "cost": 200, "startup": 22, "active": 1, "recovery": 24,
 		"damage": 130, "hitstun": 34, "blockstun": 18, "hitstop": 9, "kb": 190, "knockdown": 110,
-		"projectile": true, "charge": 60, "charge_pct": 80, "juggle": 4, "r": 380, "recoil": true},
+		"projectile": true, "charge": 60, "charge_pct": 80, "juggle": 4, "r": 380, "recoil": true,
+		"ki_attack": true},
 	{"name": "ren_fang", "tech": true, "cost": 100, "startup": 6, "active": 14, "recovery": 24,
 		"damage": 100, "hitstun": 40, "blockstun": 14, "hitstop": 10, "launch": 165, "kb": 15,
 		"rise": 160, "invuln": 10, "reach": 800, "y": 1500, "r": 600, "juggle": 3},
@@ -121,7 +123,7 @@ const TABLE := [
 	# Goro's ki move (Earth Stomp stays in the table as a learnable technique)
 	{"name": "gr_kiai", "tech": true, "cost": 100, "startup": 10, "active": 4, "recovery": 22,
 		"damage": 10, "hitstun": 20, "blockstun": 14, "hitstop": 8, "kb": 420, "reach": 600,
-		"y": 1100, "r": 1100, "clears_shots": true, "juggle": 2},
+		"y": 1100, "r": 1100, "clears_shots": true, "juggle": 2, "ki_attack": true},
 	# Learnable pool (shonen research: early-tournament ki tricks, original names)
 	{"name": "pool_flash", "tech": true, "cost": 100, "startup": 12, "active": 3, "recovery": 20,
 		"damage": 5, "hitstun": 45, "hitstop": 6, "kb": 0, "reach": 500, "y": 1300, "r": 1300,
@@ -133,7 +135,7 @@ const TABLE := [
 		"teleport": "behind", "reach": 1100, "r": 520, "juggle": 3},
 	{"name": "pool_shot", "tech": true, "cost": 100, "startup": 8, "active": 1, "recovery": 16,
 		"damage": 60, "hitstun": 24, "blockstun": 12, "hitstop": 6, "kb": 120, "projectile": true,
-		"shot_speed": 260, "r": 220, "clash": true, "juggle": 2, "recoil": true},
+		"shot_speed": 260, "r": 220, "clash": true, "juggle": 2, "recoil": true, "ki_attack": true},
 	# Throws: `startup` is the release tick of a connected grab, not a hitbox delay.
 	{"name": "throw_neutral", "startup": 48, "active": 0, "recovery": 12, "damage": 120, "kb": 130,
 		"pop": 90, "toss": [-1000, 0]},
@@ -145,6 +147,10 @@ const TABLE := [
 		"pop": 90, "toss": [0, -1000]},
 	{"name": "throw_right", "startup": 48, "active": 0, "recovery": 12, "damage": 110, "kb": 160,
 		"pop": 90, "toss": [0, 1000]},
+	# Run starter ki attack: a point-blank palm blast, short reach, no shot
+	{"name": "pool_palm", "tech": true, "cost": 100, "startup": 9, "active": 3, "recovery": 20,
+		"damage": 80, "hitstun": 30, "blockstun": 14, "hitstop": 9, "kb": 210, "knockdown": 90,
+		"reach": 800, "r": 480, "juggle": 3, "ki_attack": true},
 ]
 
 ## Q, R, F, super per fighter.

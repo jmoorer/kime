@@ -77,5 +77,23 @@ the body. Beams stay out except as supers.
   Earth Stomp: a big push, no damage, and it wipes out nearby shots. Sora's Still Water sends shots back.
 - Move lists for you and the rival are on the pause menu and behind "Move lists" on the pre-fight page.
 
-Not built: Weighted Gi (a scroll), the "every fighter has a ki attack" rule, and rivals learning techniques.
 The AI presses keys by kit, so a rival's signature technique fires whenever it would have used that slot.
+
+## Ki attacks for all, Weighted Gi, rivals learn (added 2026-12-03)
+- **Every fighter keeps a ki attack.** Moves carry a `ki_attack` flag: Palm Burst, Kiai Shout,
+  Counter Shot and the new Ember Palm (`pool_palm`: point-blank palm blast, 1 Ki, knocks down, no shot).
+  Mei and Sora pick Counter Shot or Ember Palm before fight 1, and which of Q, R or F it replaces.
+  The slot that holds your only ki attack takes only another ki attack (`Tournament.can_learn`); the
+  learn page shows that slot as locked. Rivals with no ki attack get a seeded starter, and a rival's
+  signature never lands on its only ki attack. Ember Palm is also in the signature pool.
+- **Weighted Gi** (rare scroll): round 1 walk and dash 20% slower, Ki gain 50% faster (every source:
+  charge, hits, blocks, perfect dodges). From round 2, walk and dash 15% faster. New
+  `FighterModifiers` fields `round1_move_pct`, `later_move_pct`, `round1_ki_gain_pct` are added
+  percents; the sim reads them by `round_num`, so replays stay deterministic.
+- **Rivals learn.** From the Quarterfinal (fights 3 to 5), the rival also carries one technique from
+  the pool, in a free slot that is never its signature or a ki attack. Move lists tag each slot as
+  starter, signature or learned, and mark ki attacks.
+
+Open questions for the playtest: is Ember Palm or Counter Shot the usual pick, and does Weighted Gi
+feel like a real trade or a free scroll? Rivals carry up to 3 non-kit techniques by the Final, so
+they may stop reading as their style.

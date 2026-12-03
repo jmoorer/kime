@@ -30,6 +30,7 @@ const MOVE_INFO := {
 	"pool_flash": ["Flash", "blinding burst at close range, can't be blocked"],
 	"pool_bait": ["Afterimage Bait", "hop back; a strike that reaches you is answered from behind"],
 	"pool_shot": ["Counter Shot", "fast thin shot that cancels enemy shots"],
+	"pool_palm": ["Ember Palm", "point-blank ki blast from the palm, knocks down"],
 }
 
 

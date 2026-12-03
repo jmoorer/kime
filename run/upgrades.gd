@@ -17,6 +17,8 @@ const LIST := [
 	{"name": "Fourth Strike", "text": "Light strings gain a 4th knockdown hit.", "rare": true, "mods": {"light_fourth_hit": 1}},
 	{"name": "Unshaken", "text": "Your launcher has armor during startup.", "rare": true, "mods": {"launcher_armor": 1}},
 	{"name": "Tiger Spirit", "text": "All attacks deal +12% damage.", "rare": true, "mods": {"damage_pct": 12}},
+	{"name": "Weighted Gi", "text": "Round 1: move 20% slower, gain Ki 50% faster. Then shed it: move 15% faster.",
+		"rare": true, "mods": {"round1_move_pct": -20, "round1_ki_gain_pct": 50, "later_move_pct": 15}},
 ]
 
 

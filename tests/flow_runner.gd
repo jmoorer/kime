@@ -157,6 +157,11 @@ func _hotseat() -> void:
 	await _press("Quit to menu")
 
 
+func _has_button(text: String) -> bool:
+	return _main.find_children("*", "Button", true, false).any(
+		func(b: Button) -> bool: return not b.is_queued_for_deletion() and b.text.contains(text))
+
+
 func _has_label(text: String) -> bool:
 	return _main.find_children("*", "Label", true, false).any(
 		func(l: Label) -> bool: return not l.is_queued_for_deletion() and l.text == text)
@@ -227,6 +232,9 @@ func _run() -> void:
 
 	await _press("Tournament Run")
 	await _press("ENTER THE TOURNAMENT")
+	await _shot("starter")
+	await _press("Ember Palm over R") ## Mei has no ki attack, so she picks a starter first
+	_check(_main._run.my_moves()[1] == "pool_palm" and not _main._run.needs_starter(), "starter over R")
 	await _shot("prefight")
 	await _press("Move lists")
 	await _shot("moves")
@@ -254,6 +262,7 @@ func _run() -> void:
 				await _shot("upgrade")
 				await _press("Learn: Flash")
 				await _shot("learn")
+				_check(not _has_button("Replace R"), "the only ki attack cannot be replaced")
 				await _press("Replace Q")
 				_check(_main._run.my_moves()[0] == "pool_flash", "learned Flash over Q")
 				picks -= 1

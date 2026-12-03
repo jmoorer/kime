@@ -42,6 +42,7 @@ const MOVES := {
 	"pool_bait": [["dodge_r", 0.1, 0.5, 1.0]],
 	"pool_bait_hit": [["roundhouse", 0.4, 1.0, 1.75]],
 	"pool_shot": [["jab", 0.3, 0.57, 0.95]],
+	"pool_palm": [["cross", 0.75, 1.13, 1.6]],
 }
 
 ## Connected throws, keyed by the thrower's move. Clip seconds: attacker plays start to
