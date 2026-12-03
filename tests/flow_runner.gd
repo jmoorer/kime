@@ -2,6 +2,9 @@
 # Pass `-- <dir>` without --headless to also save a screenshot of each page.
 extends SceneTree
 
+## Picking Mei makes the rival kit 2; this many presses of Player 2 come back round to Mei.
+const NAMES_AFTER_MEI := 3
+
 class _Idle extends AIController:
 	func decide(_s: GameState) -> InputFrame:
 		return InputFrame.new()
@@ -85,10 +88,11 @@ func _hotseat() -> void:
 	_check(await _buttons_for(KEY_SHIFT, KEY_LOCATION_RIGHT) == [0, I.BLOCK], "right shift blocks for P2")
 
 	await _press("Hotseat test")
-	await _press("Player 2")
+	for k in NAMES_AFTER_MEI: ## cycle player 2 round to Mei
+		await _press("Player 2")
 	await _press("FIGHT")
 	var m: Match = _main._match
-	# Mei was picked earlier in the flow, so toggling player 2 makes a mirror match
+	# Mei was picked earlier in the flow, so cycling player 2 back to her makes a mirror match
 	_check(m.config.get("hotseat", false) and m.config.chars == [1, 1], "hotseat mirror match starts")
 	await _wait(Sim.INTRO_TICKS + 10)
 	var screen_order := func() -> float:
@@ -168,7 +172,7 @@ func _run() -> void:
 	await _shot("select")
 	await _press("FIGHT")
 	var m: Match = _main._match
-	_check(m.config.chars == [1, 0] and not m.config.demo, "versus starts as Mei")
+	_check(m.config.chars == [1, 2] and not m.config.demo, "versus starts as Mei")
 	await _wait(Sim.INTRO_TICKS + 10)
 	# a real key press must reach the sim; park the rival so it cannot interrupt
 	m.ai[1] = _Idle.new()
