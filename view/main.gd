@@ -5,7 +5,7 @@ const NAMES := ["Ren", "Mei", "Goro", "Sora"]
 const BLURB := [
 	"All-rounder\nQ Afterimage Step · 1 Ki\nR Palm Burst (hold) · 2 Ki\nF Rising Fang · 1 Ki\nSuper: Hundred Fist Rush",
 	"Speed and rushdown\nQ Flicker · 1 Ki\nR Mirror Rush · 2 Ki\nF Needle Dive · 1 Ki\nSuper: Thousand Image Barrage",
-	"Grappler\nQ Iron Body (armor) · 1 Ki\nR Earth Stomp · 2 Ki\nF Giant Swing (grab) · 2 Ki\nSuper: Avalanche Press",
+	"Grappler\nQ Iron Body (armor) · 1 Ki\nR Kiai Shout · 1 Ki\nF Giant Swing (grab) · 2 Ki\nSuper: Avalanche Press",
 	"Counterfighter\nQ Still Water (parry) · 1 Ki\nR Riposte · 2 Ki\nF Low Tide (launcher) · 1 Ki\nSuper: Ten Thousand Ripples",
 ]
 ## Kit names as tournament styles (addendum §06), one per entry in Moves.TECHS.
@@ -94,6 +94,7 @@ func _on_finished(winner: int) -> void:
 	_match.hud.visible = false
 	if _mode == "run":
 		_health_left = _match.state.fighters[0].health
+		_run.watch(_match.watched)
 		_show_guess(winner == 0)
 		return
 	var title := "YOU WIN" if winner == 0 else "YOU LOSE"
@@ -268,12 +269,17 @@ func _show_prefight() -> void:
 	_text(box, "Rival difficulty: %s" % DIFFICULTY[Tournament.DIFFICULTY[_run.fight]])
 	_text(box, "Rival scrolls: %s" % _upgrade_names(_run.opponent_taken))
 	_text(box, "Your scrolls: %s" % _upgrade_names(_run.taken))
-	_button(box, "FIGHT", func() -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	box.add_child(row)
+	_button(row, "FIGHT", func() -> void:
 		var config := _run.match_config()
 		config.demo = false
 		config.title = Tournament.ROUNDS[_run.fight]
-		_play(config))
-	_button(box, "Give up", _show_title)
+		_play(config), 240)
+	_button(row, "Move lists", _show_moves, 240)
+	_button(row, "Give up", _show_title, 240)
 
 
 ## The 8-person bracket as text: one line per stage, the player's pair first.
@@ -310,6 +316,46 @@ func _show_guess(won: bool) -> void:
 			_button(reveal, "Continue", _after_run_fight.bind(won)), 180)
 
 
+## One line per technique key: name, Ki cost, and whether it was learned.
+func _move_lines(moves: Array, kit: int, tag: String) -> String:
+	var keys := ["Q", "R", "F", "Q+R"]
+	var lines: Array[String] = []
+	for k in 4:
+		var m := Moves.get_move(Moves.id_of(moves[k]))
+		var learned: bool = moves[k] != Moves.TECHS[kit][k]
+		lines.append("%s  %s · %d Ki%s" % [keys[k], Match.move_name(moves[k]), m.cost / 100,
+			"  (%s)" % tag if learned else ""])
+	return "\n".join(lines)
+
+
+## Your moves and the rival's, side by side, with what each technique does.
+func _move_columns(box: Node, mine: Array, my_kit: int, theirs: Array, their_kit: int, rival: String) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 40)
+	box.add_child(row)
+	for side in [["YOU", mine, my_kit, "learned"], [rival.to_upper(), theirs, their_kit, "signature"]]:
+		var col := VBoxContainer.new()
+		row.add_child(col)
+		_text(col, side[0], 22)
+		var l := _text(col, _move_lines(side[1], side[2], side[3]), 17)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var notes: Array[String] = []
+		for k in 3:
+			notes.append("%s: %s" % [Match.move_name(side[1][k]), Match.MOVE_INFO.get(side[1][k], ["", ""])[1]])
+		var n := _text(col, "\n".join(notes), 14)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		n.custom_minimum_size.x = 520
+		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _show_moves() -> void:
+	var opp := _run.opponent
+	var box := _new_page("MOVE LISTS", 0.8)
+	_move_columns(box, _run.my_moves(), _run.fighter, Tournament.loadout(opp.kit, opp.techs), opp.kit, opp.name)
+	_button(box, "Back", _show_prefight)
+
+
 func _after_run_fight(won: bool) -> void:
 	if _run.finish_fight(won, _health_left):
 		_show_prep()
@@ -341,8 +387,9 @@ func _show_prep() -> void:
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
-func _show_upgrades() -> void:
-	var offers := _run.offers()
+func _show_upgrades(offers: Array[int] = []) -> void:
+	if offers.is_empty():
+		offers = _run.offers()
 	var box := _new_page("TRAINING", 0.78)
 	_text(box, "Pick a scroll%s" % (" (%d left)" % _run.picks_left if _run.picks_left > 1 else ""), 24)
 	var row := HBoxContainer.new()
@@ -359,6 +406,33 @@ func _show_upgrades() -> void:
 				_show_prefight(), 300)
 		b.custom_minimum_size = Vector2(300, 220)
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var tech := _run.technique_offer()
+	if tech != "":
+		row.get_child(-1).queue_free() ## a watched technique takes the third card
+		var m := Moves.get_move(Moves.id_of(tech))
+		var t := _button(row, "Learn: %s\n%d Ki\n\n%s\n\n(you watched a rival use it)" % [
+			Match.move_name(tech), m.cost / 100, Match.MOVE_INFO[tech][1]],
+			_show_learn.bind(tech, offers), 300)
+		t.custom_minimum_size = Vector2(300, 220)
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+## Pick which of Q, R, F a learned technique replaces. The super never changes.
+func _show_learn(tech: String, offers: Array[int]) -> void:
+	var box := _new_page("LEARN %s" % Match.move_name(tech).to_upper(), 0.8)
+	_text(box, Match.MOVE_INFO[tech][1], 22)
+	_text(box, "It replaces one of your techniques for the rest of the run.", 18)
+	var moves := _run.my_moves()
+	for k in 3:
+		var slot := k
+		_button(box, "Replace %s: %s" % [["Q", "R", "F"][k], Match.move_name(moves[k])], func() -> void:
+			_run.learn(tech, slot)
+			_run.picks_left -= 1
+			if _run.picks_left > 0:
+				_show_upgrades()
+			else:
+				_show_prefight(), 460)
+	_button(box, "Back to the scrolls", _show_upgrades.bind(offers), 460)
 
 
 func _pause() -> void:
@@ -375,12 +449,22 @@ func _pause() -> void:
 		_button(box, "Reset positions", func() -> void:
 			_match.reset()
 			_resume())
+	var s := _match.state
+	var rival: String = _match.config.get("names", ["", ""])[1]
+	_move_columns(box, Sim.techs_of(s, 0), s.fighters[0].char_id, Sim.techs_of(s, 1),
+		s.fighters[1].char_id, rival if rival != "" else NAMES[s.fighters[1].char_id])
+	_button(box, "Controls", _show_pause_help)
+	_button(box, "Quit to menu", _show_title)
+
+
+func _show_pause_help() -> void:
+	var box := _new_page("CONTROLS", 0.75)
 	var help := HOW_TO
 	if _match.config.get("hotseat", false):
 		help += "\n\n" + HOTSEAT_HELP
 	var l := _text(box, help, 16)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_button(box, "Quit to menu", _show_title)
+	_button(box, "Back", _pause)
 
 
 func _resume() -> void:

@@ -196,6 +196,9 @@ func _run() -> void:
 	await _wait(10)
 	_check(m.state.tick == tick, "pause stops the sim")
 	await _shot("pause")
+	await _press("Controls")
+	_check(_has_label("CONTROLS"), "controls page opens from pause")
+	await _press("Back")
 	await _press("Resume")
 	await _wait(10)
 	_check(m.state.tick > tick, "resume continues")
@@ -225,6 +228,9 @@ func _run() -> void:
 	await _press("Tournament Run")
 	await _press("ENTER THE TOURNAMENT")
 	await _shot("prefight")
+	await _press("Move lists")
+	await _shot("moves")
+	await _press("Back")
 	for fight in 5:
 		if fight == 4:
 			await _shot("final")
@@ -240,18 +246,25 @@ func _run() -> void:
 		if fight < 4:
 			if fight == 0:
 				await _shot("prep")
+				_main._run.learnable.append("pool_flash") ## as if the rival used it twice
 			await _press("Rest")
 		var picks: int = _main._run.picks_left
 		while fight < 4 and picks > 0:
 			if fight == 0:
 				await _shot("upgrade")
+				await _press("Learn: Flash")
+				await _shot("learn")
+				await _press("Replace Q")
+				_check(_main._run.my_moves()[0] == "pool_flash", "learned Flash over Q")
+				picks -= 1
+				continue
 			var offers: Array = _main.find_children("*", "Button", true, false).filter(
 				func(b: Button) -> bool: return not b.is_queued_for_deletion() and b.text.contains("\n"))
 			_check(offers.size() >= 3, "three scrolls offered")
 			offers[offers.size() - 3].pressed.emit()
 			await _wait(3)
 			picks -= 1
-	_check(_main._run.champion() and _main._run.taken.size() == 5, "champion with 5 scrolls")
+	_check(_main._run.champion() and _main._run.taken.size() == 4, "champion with 4 scrolls and a technique")
 	await _shot("champion")
 	await _press("Main menu")
 	await _hotseat()

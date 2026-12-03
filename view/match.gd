@@ -69,6 +69,8 @@ var _ghost_timer := [0.0, 0.0]
 var _ghost_left := [0.0, 0.0]
 var _charge_seen := [0, 0] ## last ki charge value that got its effects
 var _done := false
+## Learn by watching: how often the rival used each of its techniques this fight.
+var watched := {}
 var _stage := Stage.new()
 
 
@@ -390,6 +392,8 @@ func _on_event(e: Dictionary) -> void:
 		&"swing":
 			var m := Moves.get_move(Moves.id_of(e.move))
 			var tech: int = Sim.techs_of(state, who).find(e.move)
+			if tech >= 0 and who == 1:
+				watched[e.move] = watched.get(e.move, 0) + 1
 			if tech >= 0:
 				views[who].flash = 0.8
 				views[who].flash_color = views[who].glow
@@ -451,6 +455,8 @@ func _on_event(e: Dictionary) -> void:
 		&"grab":
 			sfx.play("block", quiet)
 		&"throw_try":
+			if who == 1 and Sim.techs_of(state, 1).find(e.move) >= 0:
+				watched[e.move] = watched.get(e.move, 0) + 1
 			sfx.play("whoosh", quiet - 6.0)
 		&"throw_tech":
 			vfx.block(pos, 3)

@@ -63,3 +63,19 @@ Runs and write down the following:
 2. The "Rivals read: X of Y" line at the end of the run.
 3. Did any two opponents feel like the same bot?
 4. Did wounds and the Rest, Train or Scout pick change how you played, or was it always Rest?
+
+## Learn by watching and ki tricks (added 2026-12-03)
+Source: the shonen research (`research/Shonen tournament arc techniques.md`, rows DB-002, DB-007,
+DB-012, DB-013, DB-016, DB-018, DB-021). The aim is early-tournament ki: short, costly tricks tied to
+the body. Beams stay out except as supers.
+- Every rival carries one signature technique in Q, R or F: Flash, Afterimage Bait, Counter Shot or
+  Earth Stomp.
+- If a rival uses a technique 2 times in a fight, it can show up as the third card on the scroll
+  screen. Taking it uses that pick. You then choose Q, R or F to replace for the rest of the run.
+  The super never changes.
+- Kit changes: Palm Burst fired off the ring kicks Ren back toward it. Goro's Kiai Shout replaces
+  Earth Stomp: a big push, no damage, and it wipes out nearby shots. Sora's Still Water sends shots back.
+- Move lists for you and the rival are on the pause menu and behind "Move lists" on the pre-fight page.
+
+Not built: Weighted Gi (a scroll), the "every fighter has a ki attack" rule, and rivals learning techniques.
+The AI presses keys by kit, so a rival's signature technique fires whenever it would have used that slot.

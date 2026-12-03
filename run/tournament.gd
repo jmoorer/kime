@@ -13,6 +13,10 @@ const SAVE := "user://best_run.cfg"
 ## Attrition (addendum experiment): half of a fight's lost health stays as wounds,
 ## which lower max health for the next fight. Rest cuts them to a quarter.
 const WOUND_CAP := 600
+## Learn by watching: a rival technique seen this many times in one fight can be learned.
+const WATCH_TIMES := 2
+## Signature techniques rivals carry in one slot, so there is something new to learn.
+const POOL := ["pool_flash", "pool_bait", "pool_shot", "gr_stomp"]
 const PREP := ["Rest", "Train", "Scout"]
 const PREP_TEXT := ["Heal most of your wounds.", "Pick one extra scroll.",
 	"Learn how your next rival fights."]
@@ -37,6 +41,8 @@ var opponent: Dictionary = {}
 var opponent_taken: Array = []
 var picks_left := 0
 var wounds := 0
+var techs: Array = ["", "", ""] ## the player's learned techniques over Q, R, F
+var learnable: Array[String] = []
 var scouted := false
 
 
@@ -64,10 +70,14 @@ func _contestant() -> Dictionary:
 		name = FIRST[_next(FIRST.size())] + END[_next(END.size())]
 	var hue := _next(1000) / 1000.0
 	var accent := fmod(hue + 0.2 + _next(600) / 1000.0, 1.0)
+	var kit := _next(Moves.TECHS.size())
+	var signature: Array = ["", "", ""]
+	signature[_next(3)] = POOL[_next(POOL.size())]
 	return {
 		"name": name,
 		"title": SCHOOLS[_next(SCHOOLS.size())],
-		"kit": _next(Moves.TECHS.size()),
+		"kit": kit,
+		"techs": signature,
 		"body": _next(2),
 		"personality": _next(AIController.PERSONALITIES.size()),
 		"palette": [Color.from_hsv(hue, 0.1 + _next(55) / 100.0, 0.4 + _next(55) / 100.0),
@@ -114,6 +124,39 @@ func offers() -> Array[int]:
 	return out
 
 
+## Q, R, F and super for a kit with technique overrides.
+static func loadout(kit: int, over: Array) -> Array:
+	var out: Array = Moves.TECHS[kit].duplicate()
+	for k in 3:
+		if over[k] != "":
+			out[k] = over[k]
+	return out
+
+
+func my_moves() -> Array:
+	return loadout(fighter, techs)
+
+
+## Counts of rival techniques used in the fight just played.
+func watch(counts: Dictionary) -> void:
+	for move: String in counts:
+		if counts[move] >= WATCH_TIMES and move not in my_moves() and move not in learnable:
+			learnable.append(move)
+
+
+## A watched technique the player could learn now, or "".
+func technique_offer() -> String:
+	for move in learnable:
+		if move not in my_moves():
+			return move
+	return ""
+
+
+func learn(move: String, slot: int) -> void:
+	techs[slot] = move
+	learnable.erase(move)
+
+
 ## Max health the player starts the next fight with.
 func max_health() -> int:
 	return FighterState.MAX_HEALTH + Upgrades.build(taken).max_health_bonus - wounds
@@ -129,9 +172,12 @@ func prep(action: String) -> void:
 func match_config() -> Dictionary:
 	var mine := Upgrades.build(taken)
 	mine.max_health_bonus -= wounds
+	mine.techs = techs.duplicate()
+	var theirs := Upgrades.build(opponent_taken)
+	theirs.techs = opponent.techs.duplicate()
 	return {
 		"chars": [fighter, opponent.kit], "difficulty": DIFFICULTY[fight], "seed": seed_value + fight,
-		"mods": [mine, Upgrades.build(opponent_taken)],
+		"mods": [mine, theirs],
 		"looks": [{}, {"body": opponent.body, "palette": opponent.palette}],
 		"personality": [0, opponent.personality], "names": ["", opponent.name],
 		"bar_max": [max_health() + wounds, 0], ## the bar shows wounds as a locked part
