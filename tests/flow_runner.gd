@@ -245,6 +245,13 @@ func _run() -> void:
 		await _press("FIGHT")
 		await _wait(5)
 		_check(not _main._match.config.demo, "run fight %d starts" % fight)
+		if fight == 2: ## Quarterfinal: pause shows your Flash and the rival's new technique as learned
+			_main._unhandled_input(esc)
+			await _wait(3)
+			var tagged := _main.find_children("*", "Label", true, false).filter(func(l: Label) -> bool:
+				return not l.is_queued_for_deletion() and l.text.contains("(learned)"))
+			_check(tagged.size() == 2, "pause tags both learned techniques (%d)" % tagged.size())
+			await _press("Resume")
 		_main._match.finished.emit(0)
 		await _wait(3)
 		if fight == 0:

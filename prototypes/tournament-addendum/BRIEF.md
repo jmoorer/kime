@@ -96,4 +96,5 @@ The AI presses keys by kit, so a rival's signature technique fires whenever it w
 
 Open questions for the playtest: is Ember Palm or Counter Shot the usual pick, and does Weighted Gi
 feel like a real trade or a free scroll? Rivals carry up to 3 non-kit techniques by the Final, so
-they may stop reading as their style.
+they may stop reading as their style. The AI zones with R for Mei and Sora, so a rival with Ember Palm (800 mm
+reach) on R fires it from zoning range and whiffs, burning Ki. Read that as an AI limit, not a personality.
