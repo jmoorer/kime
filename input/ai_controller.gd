@@ -58,6 +58,11 @@ func _bonus(key: String) -> int:
 	return PERSONALITIES[personality].get(key, 0)
 
 
+## A personality-scaled chance, capped so no rival always defends or always idles.
+func _chance(key: String, base: int) -> int:
+	return mini(_pct(key, base), 60 if key == "idle" else 90)
+
+
 func _pick(weights: Dictionary) -> StringName:
 	var total := 0
 	for k: StringName in weights:
@@ -122,7 +127,7 @@ func _react(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 	if me.action == A.THROWN:
 		if not _grab_rolled:
 			_grab_rolled = true
-			if _roll(_pct("tech_throw", TECH_THROW[difficulty])):
+			if _roll(_chance("tech_throw", TECH_THROW[difficulty])):
 				_plan.clear()
 				_press(I.THROW)
 		return
@@ -151,12 +156,12 @@ func _react(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 		if seen.tick <= m.startup + 4 and not m.projectile \
 				and me.action in [A.IDLE, A.BLOCK, A.DASH, A.CHARGE]:
 			_seen_attack = seen.key
-			if _roll(_pct("defend", DEFEND[difficulty])):
+			if _roll(_chance("defend", DEFEND[difficulty])):
 				_plan.clear()
 				_combo_step = -1
 				if me.char_id == 3 and not m.super and me.ki >= 100 and _roll(45):
 					_press(I.TECH_1, 30) ## Sora's parry stance
-				elif not m.super and _roll(_pct("dodge", [4, 14, 32][difficulty])):
+				elif not m.super and _roll(_chance("dodge", [4, 14, 32][difficulty])):
 					_press(I.BLOCK | (I.LEFT if _roll(50) else I.RIGHT), 6)
 				elif m.super:
 					_hold(I.BLOCK, 100)
@@ -171,7 +176,7 @@ func _react(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 		var dx := state.projectiles[at + 2] - me.pos_x
 		var dz := state.projectiles[at + 4] - me.pos_z
 		if Collision.isqrt(dx * dx + dz * dz) < 1900 and me.action in [A.IDLE, A.BLOCK] \
-				and _roll(_pct("defend", DEFEND[difficulty]) / 5):
+				and _roll(_chance("defend", DEFEND[difficulty]) / 5):
 			_plan.clear()
 			if _roll(50):
 				_press(I.BLOCK | I.LEFT, 10)
@@ -210,7 +215,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 	_combo_step = -1
 	if me.action not in [A.IDLE, A.BLOCK, A.AIR, A.CHARGE]:
 		return
-	if _roll(_pct("idle", IDLE_GAP[difficulty])):
+	if _roll(_chance("idle", IDLE_GAP[difficulty])):
 		_hold(0, 8)
 		return
 	var strafe := I.LEFT if _roll(50) else I.RIGHT

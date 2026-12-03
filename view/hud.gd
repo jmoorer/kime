@@ -6,6 +6,8 @@ const SCREEN := preload("res://view/shaders/screen.gdshader")
 const NAMES := ["REN", "MEI", "GORO", "SORA"]
 
 var names := ["", ""] ## overrides NAMES, e.g. tournament contestants
+## Health a full bar stands for (0 = the fighter's max). Above the max, the gap shows as wounds.
+var bar_max := [0, 0]
 var screen_mat := ShaderMaterial.new()
 var lines := 0.0
 var dim := 0.0
@@ -116,7 +118,7 @@ func update(state: GameState, delta: float) -> void:
 	_state = state
 	_time += delta
 	for i in 2:
-		var ratio := state.fighters[i].health / float(Sim.max_health(state, i))
+		var ratio := state.fighters[i].health / float(_full(state, i))
 		if state.fighters[i].combo_hits == 0:
 			_ghost[i] = move_toward(_ghost[i], ratio, delta * 0.8)
 		_ghost[i] = maxf(_ghost[i], ratio)
@@ -157,6 +159,10 @@ func _update_readout(state: GameState) -> void:
 	_readout.text = text
 
 
+func _full(state: GameState, i: int) -> int:
+	return maxi(bar_max[i], Sim.max_health(state, i))
+
+
 func _quad(x0: float, x1: float, y: float, h: float, color: Color, skew: float, mirror: bool, width: float) -> void:
 	if x1 - x0 < 0.5:
 		return
@@ -177,8 +183,10 @@ func _draw_bars() -> void:
 	for i in 2:
 		var f := _state.fighters[i]
 		var m := i == 1
-		var ratio := f.health / float(Sim.max_health(_state, i))
+		var ratio := f.health / float(_full(_state, i))
 		_quad(32, 40 + bar, 22, 34, Color(0.05, 0.02, 0.08, 0.85), 12, m, size.x)
+		var wounded := 1.0 - Sim.max_health(_state, i) / float(_full(_state, i))
+		_quad(36, 36 + bar * wounded, 26, 26, Color(0.3, 0.06, 0.1, 0.95), 9, m, size.x)
 		# bars drain toward the screen edge side, away from the timer
 		_quad(36 + bar * (1.0 - _ghost[i]), 36 + bar, 26, 26, Color(0.95, 0.3, 0.15), 9, m, size.x)
 		var color := Color(1.0, 0.82, 0.2) if ratio > 0.3 else Color(1.0, 0.45, 0.2).lerp(Color.WHITE, 0.25 + 0.25 * sin(_time * 12.0))

@@ -134,6 +134,7 @@ func match_config() -> Dictionary:
 		"mods": [mine, Upgrades.build(opponent_taken)],
 		"looks": [{}, {"body": opponent.body, "palette": opponent.palette}],
 		"personality": [0, opponent.personality], "names": ["", opponent.name],
+		"bar_max": [max_health() + wounds, 0], ## the bar shows wounds as a locked part
 	}
 
 

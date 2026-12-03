@@ -48,8 +48,13 @@ Self-check, AI vs AI at Normal, per minute: Aggressive leads attacks (54 vs 41 b
 leads blocks (18 vs 7), Evasive leads dodges (9 vs 0), Opportunist leads throws (4 vs 2). Kit round
 robin: each kit wins 8 to 10 of 18.
 
-Known limits: the in-fight health bar shows full at the reduced max, so wounds only show on the
-pre-fight and between-bouts pages. Goro and Sora reuse stock clips, so the stomp and parry read weakly.
+Personality chances are capped (defend, dodge and throw-break at 90%, idling at 60%), so no
+personality turns into an idle bot at Easy or a wall at Hard. Against Balanced on Hard, no
+personality won more than 3 of 4. Wounds show as a dark, locked part of your health bar.
+
+Known limits: personalities blur at Hard (Semifinal and Final), where the base AI already attacks
+almost every tick: Aggressive attacks no more than Balanced and only blocks less. Goro and Sora reuse
+stock clips, so the stomp and the parry read weakly.
 
 ## How to playtest
 Run `godot --path .` or serve `build/web` (the `kime-web` launch config). Play at least 2 Tournament

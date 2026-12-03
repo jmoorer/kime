@@ -18,6 +18,8 @@ var _shots := ""
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	_shots = args[0] if args.size() > 0 else ""
+	if _shots != "":
+		root.always_on_top = true ## an occluded window stops rendering and every shot repeats
 	_main = load("res://view/main.tscn").instantiate()
 	root.add_child(_main)
 	_run.call_deferred()
@@ -224,6 +226,8 @@ func _run() -> void:
 	await _press("ENTER THE TOURNAMENT")
 	await _shot("prefight")
 	for fight in 5:
+		if fight == 4:
+			await _shot("final")
 		await _press("FIGHT")
 		await _wait(5)
 		_check(not _main._match.config.demo, "run fight %d starts" % fight)

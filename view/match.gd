@@ -82,6 +82,7 @@ func _ready() -> void:
 	hud.hotseat = _hotseat()
 	hud.training = _training()
 	hud.names = config.get("names", ["", ""])
+	hud.bar_max = config.get("bar_max", [0, 0])
 	add_child(hud)
 	camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
 	if _training():
