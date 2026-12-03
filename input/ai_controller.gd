@@ -154,7 +154,9 @@ func _react(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 			if _roll(_pct("defend", DEFEND[difficulty])):
 				_plan.clear()
 				_combo_step = -1
-				if not m.super and _roll(_pct("dodge", [4, 14, 32][difficulty])):
+				if me.char_id == 3 and not m.super and me.ki >= 100 and _roll(45):
+					_press(I.TECH_1, 30) ## Sora's parry stance
+				elif not m.super and _roll(_pct("dodge", [4, 14, 32][difficulty])):
 					_press(I.BLOCK | (I.LEFT if _roll(50) else I.RIGHT), 6)
 				elif m.super:
 					_hold(I.BLOCK, 100)
@@ -199,7 +201,7 @@ func _follow_up(me: FighterState, opp: FighterState) -> void:
 		else:
 			_press(I.BACK | I.HEAVY, 8)
 	elif m.heavy and me.ki >= 100 and not m.air and _roll(30):
-		_press(I.TECH_3 if me.char_id == 0 else I.TECH_2, 8)
+		_press([I.TECH_3, I.TECH_2, I.TECH_1, I.TECH_3][me.char_id], 8)
 	elif opp.action == A.LAUNCHED and me.airborne():
 		_press(I.LIGHT, 8)
 
@@ -283,7 +285,11 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 				_press(I.LIGHT, 8)
 			&"sidestep": _sidestep(strafe)
 			&"tech":
-				if me.char_id == 1:
+				if me.char_id == 2:
+					_press(I.TECH_3 if me.ki >= 200 and dist < 2300 else I.TECH_1, 20)
+				elif me.char_id == 3:
+					_press(I.TECH_2 if me.ki >= 200 else I.TECH_3, 20)
+				elif me.char_id == 1:
 					_press(I.TECH_1 if _roll(40) else I.TECH_2, 12)
 				else:
 					_press(I.TECH_2 if me.ki >= 200 else I.TECH_1, 20)
@@ -300,6 +306,9 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 			&"sweep": _press(strafe | I.HEAVY, 22)
 			&"smash": _press(I.FORWARD | I.HEAVY, 24)
 			&"throw":
+				if me.char_id == 2 and me.ki >= 200:
+					_press(I.TECH_3, 30) ## Goro's command grab
+					return
 				var mask := _throw_mask(me, opp)
 				_press(mask | I.THROW, 0)
 				_hold(mask, 3) ## a buffered throw reads the held direction
@@ -343,7 +352,9 @@ func _throw_mask(me: FighterState, opp: FighterState) -> int:
 
 ## Ranged tech. Ren above Easy holds the key to charge the orb.
 func _zone(me: FighterState) -> void:
-	if me.char_id != 0:
+	if me.char_id == 2:
+		_press(I.TECH_1, 20) ## armored approach, the stomp is short
+	elif me.char_id != 0:
 		_press(I.TECH_2, 20)
 	elif difficulty == Difficulty.EASY:
 		_press(I.TECH_2, 40)

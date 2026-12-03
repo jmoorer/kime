@@ -212,7 +212,7 @@ func test_walk_and_orbit() -> bool:
 
 
 func test_every_tech_and_super() -> bool:
-	for c in 2:
+	for c in Moves.TECHS.size():
 		for buttons: int in [I.TECH_1, I.TECH_2, I.TECH_3, I.TECH_1 | I.TECH_2]:
 			var gap := 1300 if buttons == I.TECH_3 else 2200
 			var s := _fight(gap, [c, c])
@@ -226,6 +226,27 @@ func test_every_tech_and_super() -> bool:
 				assert_eq(s.fighters[1].health < 1000, true, label + " damages")
 			if buttons == I.TECH_1 | I.TECH_2:
 				assert_eq(1000 - s.fighters[1].health > 300, true, label + " super hurts: %d" % s.fighters[1].health)
+	return true
+
+
+func test_counter_stance_and_armor() -> bool:
+	# Sora parries a heavy and answers from behind
+	var s := _fight(1300, [0, 3])
+	s.fighters[1].ki = 100
+	s = _go(s, 0, I.TECH_1, 1)
+	s = _go(s, I.HEAVY, 0, 1)
+	s = _go(s, 0, 0, 60)
+	assert_eq(s.fighters[1].health, 1000, "parry takes no damage")
+	assert_eq(s.fighters[0].health < 1000, true, "parry answers: %d" % s.fighters[0].health)
+	# Goro's Iron Body keeps going through a light
+	s = _fight(2000, [2, 0])
+	s.fighters[0].ki = 100
+	s = _go(s, I.TECH_1, 0, 1)
+	s = _go(s, 0, 0, 8)
+	s = _go(s, 0, I.LIGHT, 1)
+	s = _go(s, 0, 0, 40)
+	assert_eq(s.fighters[0].health < 1000 and s.fighters[1].health < 1000, true,
+		"armor trades: %d %d" % [s.fighters[0].health, s.fighters[1].health])
 	return true
 
 
@@ -317,7 +338,7 @@ func test_modifiers_apply() -> bool:
 
 
 func _ai_match(da: int, db: int, seed: int) -> GameState:
-	var s := GameState.create(seed, [seed % 2, (seed / 2) % 2])
+	var s := GameState.create(seed, [seed % 4, (seed / 2) % 4])
 	var ais := [AIController.new(), AIController.new()]
 	for k in 2:
 		ais[k].fighter_index = k

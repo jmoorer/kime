@@ -16,7 +16,7 @@ const ROUND_END_TICKS := 220
 const ROUND_TIME := 99 * 60
 const ROUNDS_TO_WIN := 2
 
-const WALK_SPEED: Array[int] = [64, 71]
+const WALK_SPEED: Array[int] = [64, 71, 56, 68]
 const DASH_SPEED := 150
 const DASH_TICKS := 14
 const TAP_WINDOW := 13
@@ -436,9 +436,11 @@ static func _start_move(s: GameState, i: int, move_name: String) -> void:
 	f.perfect = 0
 	f.move_id = Moves.id_of(move_name)
 	if move_name.begins_with("throw_"):
+		var grab := Moves.get_move(f.move_id)
+		f.ki -= grab.cost ## command grabs are techniques
 		_enter(f, A.THROWING)
 		f.stun = 0 ## 0 = reaching, 1 = holding
-		_set_vel(f, 45, 0)
+		_set_vel(f, grab.lunge if grab.lunge > 0 else 45, 0)
 		s.events.append({"type": &"throw_try", "who": i})
 		return
 	f.move_tick = 0
@@ -577,12 +579,13 @@ static func _teleport(s: GameState, i: int, kind: String, input: InputFrame) -> 
 static func _control_throw(s: GameState, i: int) -> void:
 	var f := s.fighters[i]
 	var opp := s.fighters[1 - i]
+	var m := Moves.get_move(f.move_id)
 	if f.stun == 0:
 		# reaching: active on ticks 5-6, 25 ticks of recovery on a miss
 		if f.action_tick >= 5 and f.action_tick <= 7 and _throwable(opp) and not f.airborne():
 			_face(f, opp)
 			var front := f.face_x * (opp.pos_x - f.pos_x) + f.face_z * (opp.pos_z - f.pos_z) > 0
-			if front and _dist(f, opp) <= THROW_RANGE:
+			if front and _dist(f, opp) <= (m.grab_range if m.grab_range > 0 else THROW_RANGE):
 				if opp.action == A.THROWING:
 					_tech_throw(s, i)
 					return
@@ -603,12 +606,11 @@ static func _control_throw(s: GameState, i: int) -> void:
 		if f.action_tick >= 32:
 			_enter(f, A.IDLE)
 		return
-	var m := Moves.get_move(f.move_id)
 	if opp.action != A.THROWN:
 		if f.action_tick >= Moves.total(m):
 			_enter(f, A.IDLE)
 		return
-	if f.action_tick <= THROW_TECH_TICKS and opp.buf & I.THROW != 0:
+	if f.action_tick <= THROW_TECH_TICKS and opp.buf & I.THROW != 0 and not m.no_tech:
 		_tech_throw(s, i)
 		return
 	if f.action_tick == m.startup:
@@ -883,6 +885,16 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 	var airborne := def.airborne() or def.action == A.LAUNCHED
 	var front := def.face_x * dir_x + def.face_z * dir_z <= 0
 
+	# counter stance: the hit is caught and answered (tournament addendum, Counterfighter)
+	if def.action == A.ATTACK and not m.super:
+		var cm := Moves.get_move(def.move_id)
+		if cm.counter != "" and def.move_tick >= cm.startup and def.move_tick < cm.startup + cm.active:
+			s.hitstop = maxi(s.hitstop, 12)
+			s.events.append({"type": &"parry", "who": 1 - i, "pos": pos})
+			_start_move(s, 1 - i, cm.counter)
+			def.invuln = maxi(def.invuln, 16)
+			return 2
+
 	if def.action in [A.BLOCK, A.BLOCKSTUN] and not airborne and front:
 		_enter(def, A.BLOCKSTUN)
 		def.stun = m.blockstun
@@ -919,6 +931,8 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 	if def.action == A.ATTACK and def.health > 0:
 		var dm := Moves.get_move(def.move_id)
 		if dm.launcher and dmods.launcher_armor > 0 and def.move_tick <= dm.startup and not m.super:
+			return 1
+		if dm.armor > 0 and def.move_tick < dm.startup + dm.active and not m.super:
 			return 1
 
 	if att.airborne() and not m.super and not m.dive and m.rise == 0:

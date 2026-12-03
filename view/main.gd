@@ -1,13 +1,15 @@
 extends Node
 ## Game flow: title, fighter select, matches, results, pause and the Tournament Run.
 
-const NAMES := ["Ren", "Mei"]
+const NAMES := ["Ren", "Mei", "Goro", "Sora"]
 const BLURB := [
 	"All-rounder\nQ Afterimage Step · 1 Ki\nR Palm Burst (hold) · 2 Ki\nF Rising Fang · 1 Ki\nSuper: Hundred Fist Rush",
 	"Speed and rushdown\nQ Flicker · 1 Ki\nR Mirror Rush · 2 Ki\nF Needle Dive · 1 Ki\nSuper: Thousand Image Barrage",
+	"Grappler\nQ Iron Body (armor) · 1 Ki\nR Earth Stomp · 2 Ki\nF Giant Swing (grab) · 2 Ki\nSuper: Avalanche Press",
+	"Counterfighter\nQ Still Water (parry) · 1 Ki\nR Riposte · 2 Ki\nF Low Tide (launcher) · 1 Ki\nSuper: Ten Thousand Ripples",
 ]
 ## Kit names as tournament styles (addendum §06), one per entry in Moves.TECHS.
-const STYLES := ["Striker", "Rushdown"]
+const STYLES := ["Striker", "Rushdown", "Grappler", "Counterfighter"]
 const DIFFICULTY := ["Easy", "Normal", "Hard"]
 const HOW_TO := """GOAL  Win 2 rounds. Empty the health bar or knock your rival out of the ring.
 
@@ -194,13 +196,13 @@ func _show_select(mode: String) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 40)
 	box.add_child(row)
-	for i in 2:
+	for i in NAMES.size():
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 10)
 		row.add_child(col)
 		_button(col, ("> %s <" % NAMES[i]) if _chosen == i else NAMES[i], func() -> void:
 			_chosen = i
-			_rival = 1 - i
+			_rival = (i + 1) % NAMES.size()
 			_show_select(mode))
 		_text(col, BLURB[i], 18)
 		if mode == "run":
@@ -208,7 +210,7 @@ func _show_select(mode: String) -> void:
 			_text(col, "Best run: %d of 5 wins" % probe.best(), 16)
 	if mode == "versus":
 		_button(box, "Rival: %s" % NAMES[_rival], func() -> void:
-			_rival = 1 - _rival
+			_rival = (_rival + 1) % NAMES.size()
 			_show_select(mode))
 		_button(box, "Difficulty: %s" % DIFFICULTY[_difficulty], func() -> void:
 			_difficulty = (_difficulty + 1) % 3
@@ -218,14 +220,14 @@ func _show_select(mode: String) -> void:
 				"seed": randi() % 100000 + 1, "demo": false})).grab_focus.call_deferred()
 	elif mode == "training":
 		_button(box, "Dummy: %s" % NAMES[_rival], func() -> void:
-			_rival = 1 - _rival
+			_rival = (_rival + 1) % NAMES.size()
 			_show_select(mode))
 		_button(box, "START", func() -> void:
 			_play({"chars": [_chosen, _rival], "difficulty": _difficulty,
 				"seed": randi() % 100000 + 1, "demo": false, "training": true})).grab_focus.call_deferred()
 	elif mode == "hotseat":
 		_button(box, "Player 2: %s" % NAMES[_rival], func() -> void:
-			_rival = 1 - _rival
+			_rival = (_rival + 1) % NAMES.size()
 			_show_select(mode))
 		_text(box, HOTSEAT_HELP, 16)
 		_button(box, "FIGHT", func() -> void:

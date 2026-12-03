@@ -9,7 +9,9 @@ const TICK_SEC := 1.0 / Sim.TICKS_PER_SECOND
 const MAX_TICKS_PER_FRAME := 4 ## avoid a spiral of death after a stall
 const A := FighterState.Action
 const TECH_NAMES := [["Afterimage Step", "Palm Burst", "Rising Fang", "HUNDRED FIST RUSH"],
-	["Flicker", "Mirror Rush", "Needle Dive", "THOUSAND IMAGE BARRAGE"]]
+	["Flicker", "Mirror Rush", "Needle Dive", "THOUSAND IMAGE BARRAGE"],
+	["Iron Body", "Earth Stomp", "Giant Swing", "AVALANCHE PRESS"],
+	["Still Water", "Riposte", "Low Tide", "TEN THOUSAND RIPPLES"]]
 ## limbs that leave a ribbon while attacking: clip -> [tip bone, base bone]
 const LIMBS := {
 	"jab": ["LeftHand", "LeftForeArm"], "cross": ["RightHand", "RightForeArm"],
@@ -349,6 +351,10 @@ func _on_event(e: Dictionary) -> void:
 			views[who].flash_color = Color(0.35, 0.65, 1.0)
 			camera.add_shake(0.12 * e.strength)
 			sfx.play("block", quiet)
+		&"parry":
+			views[who].spawn_ghost(vfx, Color(1.0, 0.95, 0.7), 0.6)
+			hud.announce("COUNTER", "", 0.45, Color(1.0, 0.92, 0.6))
+			sfx.play("perfect", quiet)
 		&"perfect":
 			views[who].spawn_ghost(vfx, Color(0.6, 0.9, 1.0), 0.8)
 			vfx.quad(pos + Vector3.UP, Color(0.5, 0.85, 1.0), 1, 0.4, 4.0, 0.4)

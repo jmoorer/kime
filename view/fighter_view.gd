@@ -12,6 +12,8 @@ const GHOST := preload("res://view/shaders/ghost.gdshader")
 const PALETTES := [
 	[Color(0.92, 0.9, 0.86), Color(0.78, 0.1, 0.08), Color(1.0, 0.55, 0.15)],
 	[Color(0.1, 0.55, 0.62), Color(0.98, 0.78, 0.25), Color(0.35, 0.85, 1.0)],
+	[Color(0.42, 0.3, 0.22), Color(0.95, 0.5, 0.1), Color(1.0, 0.6, 0.2)],
+	[Color(0.85, 0.88, 0.92), Color(0.2, 0.3, 0.55), Color(0.7, 0.8, 1.0)],
 ]
 
 const MAX_GHOSTS := 4 ## each one is a full copy of the bot

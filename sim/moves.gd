@@ -15,6 +15,8 @@ const DEFAULTS := {
 	"invuln": 0, "super": false, "launcher": false, "armor": 0,
 	"charge": 0, "charge_pct": 0, ## max hold ticks (0 = not chargeable), extra damage at full
 	"toss": [0, 0], ## throws: [forward, right] launch direction in thousandths, thrower's frame
+	"grab_range": 0, "no_tech": false, ## command grabs: reach in mm (0 = normal), cannot be broken
+	"counter": "", ## counter stance: the move that answers a hit taken during the active ticks
 }
 
 const TABLE := [
@@ -78,6 +80,40 @@ const TABLE := [
 		"reach": 1100, "y": 1100, "r": 600, "juggle": 0},
 	{"name": "mei_final", "tech": true, "damage": 180, "hitstun": 50, "blockstun": 20,
 		"hitstop": 22, "kb": 140, "launch": 220, "juggle": 0},
+	# Grappler (tournament addendum experiment)
+	{"name": "gr_iron", "tech": true, "cost": 100, "startup": 18, "active": 5, "recovery": 22,
+		"damage": 95, "hitstun": 30, "blockstun": 16, "hitstop": 10, "kb": 230, "knockdown": 100,
+		"armor": 1, "lunge": 90, "reach": 1150, "r": 450, "juggle": 3},
+	{"name": "gr_stomp", "tech": true, "cost": 200, "startup": 20, "active": 4, "recovery": 26,
+		"damage": 90, "hitstun": 40, "blockstun": 18, "hitstop": 10, "kb": 160, "launch": 120,
+		"reach": 300, "y": 300, "r": 1700, "juggle": 3},
+	{"name": "throw_giant", "tech": true, "cost": 200, "startup": 60, "active": 0, "recovery": 16,
+		"damage": 190, "kb": 280, "pop": 120, "toss": [1000, 0], "grab_range": 2100, "no_tech": true,
+		"lunge": 110},
+	{"name": "gr_super", "tech": true, "super": true, "cost": 300, "startup": 10, "active": 50,
+		"recovery": 34, "damage": 70, "hits": 4, "hit_every": 12, "finisher": "gr_final",
+		"hitstun": 34, "blockstun": 14, "hitstop": 6, "kb": 0, "lunge": 200, "invuln": 14,
+		"armor": 1, "reach": 1100, "y": 1100, "r": 600, "juggle": 0},
+	{"name": "gr_final", "tech": true, "damage": 220, "hitstun": 50, "blockstun": 20,
+		"hitstop": 24, "kb": 280, "knockdown": 150, "juggle": 0},
+	# Counterfighter (tournament addendum experiment)
+	{"name": "ct_stance", "tech": true, "cost": 100, "startup": 3, "active": 26, "recovery": 18,
+		"counter": "ct_answer"},
+	{"name": "ct_answer", "tech": true, "startup": 7, "active": 4, "recovery": 18, "damage": 140,
+		"hitstun": 36, "blockstun": 16, "hitstop": 14, "kb": 220, "knockdown": 110,
+		"teleport": "behind", "reach": 1100, "r": 520, "juggle": 3},
+	{"name": "ct_riposte", "tech": true, "cost": 200, "startup": 10, "active": 6, "recovery": 20,
+		"damage": 115, "hitstun": 32, "blockstun": 14, "hitstop": 9, "kb": 180, "knockdown": 100,
+		"invuln": 12, "lunge": 210, "track": true, "reach": 1200, "r": 520, "juggle": 3},
+	{"name": "ct_tide", "tech": true, "cost": 100, "startup": 9, "active": 4, "recovery": 22,
+		"damage": 70, "hitstun": 40, "blockstun": 12, "hitstop": 8, "kb": 15, "launch": 160,
+		"launcher": true, "reach": 1300, "y": 450, "r": 520, "juggle": 2},
+	{"name": "ct_super", "tech": true, "super": true, "cost": 300, "startup": 8, "active": 52,
+		"recovery": 28, "damage": 32, "hits": 12, "hit_every": 4, "finisher": "ct_final",
+		"hitstun": 30, "blockstun": 12, "hitstop": 2, "kb": 0, "lunge": 250, "invuln": 12,
+		"reach": 1100, "y": 1100, "r": 600, "juggle": 0},
+	{"name": "ct_final", "tech": true, "damage": 190, "hitstun": 50, "blockstun": 20,
+		"hitstop": 22, "kb": 240, "knockdown": 150, "juggle": 0},
 	# Throws: `startup` is the release tick of a connected grab, not a hitbox delay.
 	{"name": "throw_neutral", "startup": 48, "active": 0, "recovery": 12, "damage": 120, "kb": 130,
 		"pop": 90, "toss": [-1000, 0]},
@@ -95,6 +131,8 @@ const TABLE := [
 const TECHS := [
 	["ren_step", "ren_burst", "ren_fang", "ren_super"],
 	["mei_flicker", "mei_rush", "mei_dive", "mei_super"],
+	["gr_iron", "gr_stomp", "throw_giant", "gr_super"],
+	["ct_stance", "ct_riposte", "ct_tide", "ct_super"],
 ]
 
 static var _moves: Array[Dictionary] = _build()

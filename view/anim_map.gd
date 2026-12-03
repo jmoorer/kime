@@ -28,6 +28,15 @@ const MOVES := {
 	"mei_rush": [null, ["butterfly", 1.25, 1.9, 3.1, 2.7]],
 	"mei_dive": [null, ["flying_kick", 0.05, 0.43, 0.8, 0.47]],
 	"mei_super": [null, ["knee_combo", 0.55, 1.07, 4.6, 3.9]],
+	# addendum kits: one entry each, normals fall back to kit % 2
+	"gr_iron": [["hook_body", 0.62, 1.0, 1.55]],
+	"gr_stomp": [["knee", 0.5, 0.9, 1.35]],
+	"gr_super": [["combo", 0.15, 0.55, 2.95, 2.4]],
+	"ct_stance": [["block", 0.4, 1.0, 1.2, 1.1]],
+	"ct_answer": [["spin_kick", 0.95, 1.87, 2.8]],
+	"ct_riposte": [["armada", 0.35, 1.27, 1.6]],
+	"ct_tide": [["low_kick", 0.2, 0.6, 1.1]],
+	"ct_super": [["butterfly", 1.25, 1.9, 3.1, 2.7]],
 }
 
 ## Connected throws, keyed by the thrower's move. Clip seconds: attacker plays start to
@@ -38,6 +47,7 @@ const THROWS := {
 	"throw_fwd": {"attacker": ["mma_kick", 0.2, 0.67, 1.3], "victim": ["hit_body", 0.0, 0.45]},
 	"throw_left": {"attacker": ["spin_kick", 0.95, 1.9, 2.8], "victim": ["hit_body", 0.0, 0.45]},
 	"throw_right": {"attacker": ["roundhouse", 0.4, 1.05, 1.75], "victim": ["hit_body", 0.0, 0.45]},
+	"throw_giant": {"attacker": ["throw", 1.9, 2.95, 3.6], "victim": ["thrown", 1.9, 2.95]},
 }
 
 
@@ -45,7 +55,7 @@ const THROWS := {
 static func pose(s: GameState, i: int, clock: float) -> Dictionary:
 	var f := s.fighters[i]
 	var t := f.action_tick / 60.0
-	var idle := "idle" if f.char_id == 0 else "idle_b"
+	var idle := "idle" if f.char_id % 2 == 0 else "idle_b"
 	if s.freeze > 0 and s.freeze_owner == i:
 		return _p("charge", 0.2 + (Sim.SUPER_FREEZE - s.freeze) / float(Sim.SUPER_FREEZE) * 1.1, 0.08)
 	if s.phase == GameState.Phase.INTRO and s.phase_tick < 80:
@@ -134,7 +144,7 @@ static func pose(s: GameState, i: int, clock: float) -> Dictionary:
 			return _p(c[0], lerpf(c[1], c[2], minf(1.0, f.action_tick / float(m.startup))), 0.08)
 		A.ATTACK:
 			var m := Moves.get_move(f.move_id)
-			var e: Array = MOVES[m.name][f.char_id]
+			var e := clip_for(m.name, f.char_id)
 			var at := f.move_tick
 			var contact: float = e[2]
 			var contact_end: float = e[4] if e.size() > 4 else contact + 0.1
@@ -148,6 +158,15 @@ static func pose(s: GameState, i: int, clock: float) -> Dictionary:
 					ease((at - m.startup - m.active) / float(m.recovery), 0.7))
 			return _p(e[0], time, 0.05)
 	return _loop(idle, clock)
+
+
+## A kit's clip for a move; kits without their own use kit % 2, then the first entry.
+static func clip_for(move_name: String, char_id: int) -> Array:
+	var row: Array = MOVES[move_name]
+	for k in [char_id, char_id % 2, 0]:
+		if k < row.size() and row[k] != null:
+			return row[k]
+	return []
 
 
 static func _p(clip: String, time: float, blend: float = 0.1) -> Dictionary:

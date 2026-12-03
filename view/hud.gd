@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Health, Ki, timer, round pips, combo counter, announcer and screen effects.
 
 const SCREEN := preload("res://view/shaders/screen.gdshader")
-const NAMES := ["REN", "MEI"]
+const NAMES := ["REN", "MEI", "GORO", "SORA"]
 
 var names := ["", ""] ## overrides NAMES, e.g. tournament contestants
 var screen_mat := ShaderMaterial.new()
