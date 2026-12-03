@@ -287,7 +287,7 @@ func _run() -> void:
 	# a full AI-vs-AI match through the view layer, to catch runtime errors in effects
 	var demo: Match = _main._match
 	for f in demo.state.fighters:
-		f.ki = 300
+		f.ki = 500
 	Engine.time_scale = 1.0
 	await _wait(5000 if _shots == "" else 60)
 	print("Flow: %s" % ("passed" if _failed == 0 else "%d failures" % _failed))

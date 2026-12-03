@@ -8,7 +8,7 @@ enum Action {
 }
 
 const MAX_HEALTH := 1000
-const MAX_KI := 300
+const MAX_KI := 500 ## 5 segments of 100; FighterModifiers.max_ki_bonus raises it to 7
 
 ## Everything that serializes, in order. A new var must be listed here.
 const FIELDS: Array[StringName] = [

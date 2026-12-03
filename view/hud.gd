@@ -202,17 +202,17 @@ func _draw_bars() -> void:
 		var align := HORIZONTAL_ALIGNMENT_LEFT if not m else HORIZONTAL_ALIGNMENT_RIGHT
 		_bars.draw_string_outline(font, Vector2(nx, 86), name, align, 200, 26, 8, Color(0.05, 0.02, 0.08))
 		_bars.draw_string(font, Vector2(nx, 86), name, align, 200, 26, Color.WHITE)
-		# Ki: three segments in the bottom corners
-		for k in 3:
-			var x := 30.0 + k * 108.0
+		# Ki: one segment per 100 (5, up to 7 with scrolls) in the bottom corners
+		for k in Sim.max_ki(_state, i) / 100:
+			var x := 30.0 + k * 66.0
 			var fill := clampf((f.ki - k * 100) / 100.0, 0.0, 1.0)
-			_quad(x, x + 100, size.y - 66, 24, Color(0.05, 0.02, 0.08, 0.85), 10, m, size.x)
+			_quad(x, x + 60, size.y - 66, 24, Color(0.05, 0.02, 0.08, 0.85), 10, m, size.x)
 			var kc := Color(0.2, 0.6, 1.0)
 			if fill >= 1.0:
 				kc = Color(0.35, 0.85, 1.0).lerp(Color.WHITE, 0.2 + 0.2 * sin(_time * 6.0 + k))
-			_quad(x + 4, x + 4 + 92 * fill, size.y - 62, 16, kc, 7, m, size.x)
+			_quad(x + 4, x + 4 + 52 * fill, size.y - 62, 16, kc, 7, m, size.x)
 		var super_keys := "U+I" if hotseat and m else "Q+R"
-		var status := "SUPER READY  " + super_keys if f.ki >= 300 else "KI"
+		var status := "SUPER READY  " + super_keys if f.ki >= Sim.super_cost(_state, i) else "KI"
 		var kx := 36.0 if not m else size.x - 336.0
 		_bars.draw_string_outline(font, Vector2(kx, size.y - 74), status, align, 300, 18, 6, Color(0.05, 0.02, 0.08))
 		_bars.draw_string(font, Vector2(kx, size.y - 74), status, align, 300, 18, Color(0.7, 0.9, 1.0))

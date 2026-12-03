@@ -17,6 +17,7 @@ var start_round_ki: int = 0
 var max_health_bonus: int = 0
 var light_fourth_hit: int = 0
 var launcher_armor: int = 0
+var max_ki_bonus: int = 0 ## added to MAX_KI, 100 per segment
 ## Added percent, so 0 is neutral: walk and dash speed in round 1 and from round 2, Ki gain in round 1.
 var round1_move_pct: int = 0
 var later_move_pct: int = 0

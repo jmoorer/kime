@@ -259,11 +259,12 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 		_press(dir, 14)
 		return
 
-	if me.ki >= 300 and dist < 3200 and seen.action != A.BLOCK and not opp.airborne() and _roll(40):
+	var full := Sim.max_ki(state, fighter_index)
+	if me.ki >= Sim.super_cost(state, fighter_index) and dist < 3200 and seen.action != A.BLOCK and not opp.airborne() and _roll(40):
 		_press(I.TECH_1 | I.TECH_2, 20)
 		return
 	if opp.action in [A.KNOCKDOWN, A.GETUP]:
-		if dist > 3000 and me.ki < 300:
+		if dist > 3000 and me.ki < full:
 			_hold(I.CHARGE, 40)
 		elif dist > 1500:
 			_hold(I.FORWARD, 8)
@@ -280,7 +281,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 
 	var tech := difficulty > Difficulty.EASY
 	if dist > 3400:
-		match _pick({&"walk": 40, &"dash": 30, &"charge": 20 if me.ki < 300 else 0,
+		match _pick({&"walk": 40, &"dash": 30, &"charge": 20 if me.ki < full else 0,
 				&"zone": 25 if me.ki >= 200 else 0, &"circle": 10}):
 			&"walk": _hold(I.FORWARD, 18)
 			&"dash":

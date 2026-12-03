@@ -99,7 +99,7 @@ static func reset_fighter(s: GameState, i: int) -> void:
 	f.pos_x = -START_X if i == 0 else START_X
 	f.face_x = 1000 if i == 0 else -1000
 	f.health = FighterState.MAX_HEALTH + s.mods[i].max_health_bonus
-	f.ki = mini(FighterState.MAX_KI, maxi(f.ki, s.mods[i].start_round_ki))
+	f.ki = mini(max_ki(s, i), maxi(f.ki, s.mods[i].start_round_ki))
 
 
 ## Walk and dash speed percent for fighter i this round (Weighted Gi changes it by round).
@@ -111,7 +111,16 @@ static func _move_pct(s: GameState, i: int) -> int:
 static func _gain_ki(s: GameState, i: int, amount: int) -> void:
 	var f := s.fighters[i]
 	var pct := 100 + (s.mods[i].round1_ki_gain_pct if s.round_num == 1 else 0)
-	f.ki = mini(FighterState.MAX_KI, f.ki + amount * pct / 100)
+	f.ki = mini(max_ki(s, i), f.ki + amount * pct / 100)
+
+
+static func max_ki(s: GameState, i: int) -> int:
+	return FighterState.MAX_KI + s.mods[i].max_ki_bonus
+
+
+## Ki the fighter's super costs.
+static func super_cost(s: GameState, i: int) -> int:
+	return Moves.get_move(Moves.id_of(Moves.TECHS[s.fighters[i].char_id][3])).cost
 
 
 static func max_health(s: GameState, i: int) -> int:
@@ -227,7 +236,7 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 				if f.action != A.BLOCK:
 					_enter(f, A.BLOCK)
 				_walk(f, opp, axis, WALK_SPEED[f.char_id] * _move_pct(s, i) / 100 / 2)
-			elif input.held(I.CHARGE) and f.ki < FighterState.MAX_KI:
+			elif input.held(I.CHARGE) and f.ki < max_ki(s, i):
 				_enter(f, A.CHARGE)
 				_set_vel(f, 0, 0)
 			elif double_tap != 0:
@@ -268,7 +277,7 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 			_face(f, opp)
 			if _try_actions(s, i, input):
 				pass
-			elif not input.held(I.CHARGE) or f.ki >= FighterState.MAX_KI:
+			elif not input.held(I.CHARGE) or f.ki >= max_ki(s, i):
 				_enter(f, A.IDLE)
 			elif f.action_tick % 9 == 8:
 				_gain_ki(s, i, 10 * mods.charge_pct / 100)
@@ -1177,6 +1186,6 @@ static func _training(s: GameState, reset: bool) -> void:
 		s.events.append({"type": &"training_reset"})
 	for i in 2:
 		var f := s.fighters[i]
-		f.ki = FighterState.MAX_KI
+		f.ki = max_ki(s, i)
 		if f.combo_hits == 0:
 			f.health = max_health(s, i)

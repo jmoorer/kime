@@ -217,11 +217,11 @@ func test_every_tech_and_super() -> bool:
 			var close: bool = buttons == I.TECH_3 or Moves.TECHS[c][1] == "gr_kiai"
 			var gap := 1300 if close else 2200
 			var s := _fight(gap, [c, c])
-			s.fighters[0].ki = 300
+			s.fighters[0].ki = 500
 			s = _go(s, buttons)
 			s = _go(s, 0, 0, 200)
 			var label := "fighter %d buttons %d" % [c, buttons]
-			assert_eq(s.fighters[0].ki < 300, true, label + " spends ki")
+			assert_eq(s.fighters[0].ki < 500, true, label + " spends ki")
 			assert_eq(s.fighters[0].action, A.IDLE, label + " recovers")
 			if buttons != I.TECH_1:
 				assert_eq(s.fighters[1].health < 1000, true, label + " damages")
@@ -311,7 +311,7 @@ func test_learned_techniques_and_ki_tricks() -> bool:
 
 func test_super_blockable() -> bool:
 	var s := _fight(2200)
-	s.fighters[0].ki = 300
+	s.fighters[0].ki = 400
 	s = _go(s, 0, I.BLOCK, 5)
 	s = _go(s, I.TECH_1 | I.TECH_2, I.BLOCK)
 	s = _go(s, 0, I.BLOCK, 220)
@@ -556,6 +556,27 @@ func test_ai_palm_only_up_close() -> bool:
 	print("  ember palm: %d uses, %d from afar" % [uses, far])
 	assert_eq(uses > 0, true, "the AI uses Ember Palm")
 	assert_eq(far, 0, "never from afar")
+	return true
+
+
+func test_ki_bar_five_to_seven() -> bool:
+	var s := _go(_fight(4000), I.CHARGE, 0, 60 * 9)
+	assert_eq(s.fighters[0].ki, 500, "charging stops at 5 segments")
+	var super_id := Moves.id_of("ren_super")
+	for ki in [300, 400]:
+		s = _fight(2200)
+		s.fighters[0].ki = ki
+		s = _go(s, I.TECH_1 | I.TECH_2)
+		assert_eq(s.fighters[0].move_id == super_id, ki >= 400, "super at %d Ki" % ki)
+	assert_eq(s.fighters[0].ki, 0, "a super spends all 4 segments")
+	var id := Upgrades.LIST.map(func(u: Dictionary) -> String: return u.name).find("Deep Well")
+	var well := Upgrades.build([id, id])
+	assert_eq(well.max_ki_bonus, 200, "two Deep Wells")
+	assert_eq(Upgrades.MAX_STACKS, 2, "so the bar tops out at 7 segments")
+	s = _fight(4000)
+	s.mods = [well, FighterModifiers.new()]
+	s = _go(s, I.CHARGE, I.CHARGE, 60 * 12)
+	assert_eq([s.fighters[0].ki, s.fighters[1].ki], [700, 500], "Deep Well raises only its owner's bar")
 	return true
 
 

@@ -50,7 +50,7 @@
 | Left Shift + direction tap | Dodge in that direction |
 | E | Throw |
 | Q / R / F | Technique 1 / 2 / 3 |
-| Q + R together | Super, costs 3 Ki |
+| Q + R together | Super, costs 4 Ki |
 | C (hold) | Charge Ki **[P]** |
 | Esc | Pause |
 
@@ -101,9 +101,9 @@ All timing is in **ticks at a fixed 60 ticks per second**. Numbers are starting 
 - Spikes cause one ground bounce per combo, then a knockdown.
 
 ### 5.5 Ki meter **[C: techniques cost meter] [P: numbers]**
-- 3 segments of 100 each, 300 maximum. Starts each match at 0 and carries over between rounds.
+- 5 segments of 100 each, 500 maximum (tournament addendum experiment; was 3). The Deep Well run scroll adds a segment, up to 7. Starts each match at 0 and carries over between rounds.
 - **Gain:** landing a light +8, landing a heavy +15, blocking a hit +5, taking damage +10% of the damage, a perfect dodge +50, charging (holding C) +1 segment every 90 ticks. You can't block or move while charging.
-- **Costs:** a 1-segment utility technique, a 2-segment signature technique, a 3-segment super.
+- **Costs:** a 1-segment utility technique, a 2-segment signature technique, a 4-segment super.
 
 ### 5.6 Techniques
 - Each fighter has **3 techniques (Q/R/F) and 1 super.** Their costs vary by fighter.
@@ -125,7 +125,7 @@ All timing is in **ticks at a fixed 60 ticks per second**. Numbers are starting 
 
 All names are placeholders. All fighters share one humanoid Mixamo-compatible skeleton. The heavy fighter uses a scaled version of it.
 
-| Fighter | Archetype | Q (1 Ki) | R (2 Ki) | F (cost) | Super (3 Ki) |
+| Fighter | Archetype | Q (1 Ki) | R (2 Ki) | F (cost) | Super (4 Ki) |
 |---|---|---|---|---|---|
 | **Ren** | All-rounder | Afterimage Step: short teleport dodge | Palm Burst: chargeable ki blast | Rising Fang: anti-air uppercut (1) | Hundred Fist Rush |
 | **Mei** | Speed and rushdown | Flicker: teleports behind the opponent | Mirror Rush: multi-image dash strike | Needle Dive: air dive kick (1) | Thousand Image Barrage |

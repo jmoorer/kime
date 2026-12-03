@@ -98,3 +98,11 @@ Open questions for the playtest: is Ember Palm or Counter Shot the usual pick, a
 feel like a real trade or a free scroll? Rivals carry up to 3 non-kit techniques by the Final, so
 they may stop reading as their style. The AI fires a learned Ember Palm only within 1.5 m and picks it as a close-range
 option; kit moves are untouched, so Versus AI plays as before.
+
+## Longer Ki bar (added 2026-12-03)
+Modelled on Budokai and FighterZ, where a long bar works because costs are spread out. The bar has
+5 segments (was 3) in every mode, Versus included. Techniques still cost 1 or 2 and supers now cost 4,
+so a full bar is a choice: one super, or two or three tricks. Deep Well (common scroll, stacks twice)
+adds a segment, up to 7. `FighterModifiers.max_ki_bonus` and `Sim.max_ki` carry it. Ki gain is
+unchanged, so a super takes about a third longer to save for. Playtest: does Ki still feel scarce, and
+do players ever spend down instead of saving for the super?

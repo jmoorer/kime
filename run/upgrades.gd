@@ -19,6 +19,7 @@ const LIST := [
 	{"name": "Tiger Spirit", "text": "All attacks deal +12% damage.", "rare": true, "mods": {"damage_pct": 12}},
 	{"name": "Weighted Gi", "text": "Round 1: move 20% slower, gain Ki 50% faster. Then shed it: move 15% faster.",
 		"rare": true, "mods": {"round1_move_pct": -20, "round1_ki_gain_pct": 50, "later_move_pct": 15}},
+	{"name": "Deep Well", "text": "+1 Ki segment (up to 7).", "rare": false, "mods": {"max_ki_bonus": 100}},
 ]
 
 
