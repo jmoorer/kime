@@ -214,7 +214,8 @@ func test_walk_and_orbit() -> bool:
 func test_every_tech_and_super() -> bool:
 	for c in Moves.TECHS.size():
 		for buttons: int in [I.TECH_1, I.TECH_2, I.TECH_3, I.TECH_1 | I.TECH_2]:
-			var gap := 1300 if buttons == I.TECH_3 else 2200
+			var close: bool = buttons == I.TECH_3 or Moves.TECHS[c][1] == "gr_kiai"
+			var gap := 1300 if close else 2200
 			var s := _fight(gap, [c, c])
 			s.fighters[0].ki = 300
 			s = _go(s, buttons)
@@ -247,6 +248,64 @@ func test_counter_stance_and_armor() -> bool:
 	s = _go(s, 0, 0, 40)
 	assert_eq(s.fighters[0].health < 1000 and s.fighters[1].health < 1000, true,
 		"armor trades: %d %d" % [s.fighters[0].health, s.fighters[1].health])
+	return true
+
+
+func test_learned_techniques_and_ki_tricks() -> bool:
+	# a learned technique replaces the kit's Q
+	var m := FighterModifiers.new()
+	m.techs = ["pool_shot", "", ""]
+	var s := GameState.create(1, [1, 0], [m, FighterModifiers.new()])
+	assert_eq(Sim.techs_of(s, 0), ["pool_shot", "mei_rush", "mei_dive", "mei_super"], "loadout swaps Q")
+	s.phase = GameState.Phase.FIGHT
+	s.fighters[0].pos_x = -1500
+	s.fighters[1].pos_x = 1500
+	s.fighters[0].ki = 100
+	s = _go(s, I.TECH_1)
+	s = _go(s, 0, 0, 60)
+	assert_eq(s.fighters[1].health < 1000, true, "learned shot hits: %d" % s.fighters[1].health)
+	# two shots that meet cancel out when one of them clashes
+	s = _fight(4000, [0, 0])
+	var shooter := FighterModifiers.new()
+	shooter.techs = ["pool_shot", "", ""]
+	s.mods = [shooter, FighterModifiers.new()]
+	s.fighters[0].ki = 100
+	s.fighters[1].ki = 200
+	s = _go(s, 0, I.TECH_2)
+	s = _go(s, 0, 0, 14)
+	s = _go(s, I.TECH_1)
+	s = _go(s, 0, 0, 80)
+	assert_eq(_events.has(&"shot_cleared"), true, "shots clash")
+	assert_eq(s.fighters[0].health == 1000 and s.fighters[1].health == 1000, true, "nobody hit after the clash")
+	# Sora's stance sends a shot back
+	s = _fight(3000, [0, 3])
+	s.fighters[0].ki = 200
+	s.fighters[1].ki = 100
+	s = _go(s, I.TECH_2)
+	s = _go(s, 0, 0, 8)
+	s = _go(s, 0, I.TECH_1)
+	s = _go(s, 0, 0, 90)
+	assert_eq(_events.has(&"parry"), true, "stance catches the shot")
+	assert_eq(s.fighters[1].health, 1000, "reflector unhurt")
+	assert_eq(s.fighters[0].health < 1000, true, "shooter eats own shot: %d" % s.fighters[0].health)
+	# Flash ignores block
+	m = FighterModifiers.new()
+	m.techs = ["pool_flash", "", ""]
+	s = _fight(1300, [0, 1])
+	s.mods = [m, FighterModifiers.new()]
+	s.fighters[0].ki = 100
+	s = _go(s, I.TECH_1, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 20)
+	assert_eq(s.fighters[1].action, A.HITSTUN, "flash goes through block")
+	# Palm Burst off the ring kicks Ren back up
+	s = _fight(1300, [0, 1])
+	s.fighters[0].pos_x = -Sim.RING_HALF - 600
+	s.fighters[0].pos_y = 1500
+	s.fighters[0].ki = 200
+	s.fighters[0].action = A.AIR
+	s = _go(s, I.TECH_2)
+	assert_eq(_events.has(&"recoil") and s.fighters[0].vel_y > 0 and s.fighters[0].vel_x > 0, true,
+		"recoil pushes up and in")
 	return true
 
 

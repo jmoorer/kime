@@ -17,6 +17,8 @@ var start_round_ki: int = 0
 var max_health_bonus: int = 0
 var light_fourth_hit: int = 0
 var launcher_armor: int = 0
+## Q, R, F overrides: move names, "" keeps the kit's move. Learned techniques (tournament run).
+var techs: Array = []
 
 ## Event hooks (GDD §8.1), empty by default. Called as hook.call(state, fighter_index).
 ## A hook may only write to the state, and anything it remembers must be a state

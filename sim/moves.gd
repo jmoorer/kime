@@ -17,6 +17,10 @@ const DEFAULTS := {
 	"toss": [0, 0], ## throws: [forward, right] launch direction in thousandths, thrower's frame
 	"grab_range": 0, "no_tech": false, ## command grabs: reach in mm (0 = normal), cannot be broken
 	"counter": "", ## counter stance: the move that answers a hit taken during the active ticks
+	"shot_speed": 170, "clash": false, ## projectiles: mm per tick; a clashing shot cancels enemy shots
+	"clears_shots": false, ## active ticks wipe out enemy shots close by
+	"unblockable": false, "backstep": 0, ## backstep: mm per tick hopped back as the move starts
+	"recoil": false, ## a shot fired off the ring pushes the shooter back toward it
 }
 
 const TABLE := [
@@ -53,7 +57,7 @@ const TABLE := [
 		"teleport": "side", "invuln": 14},
 	{"name": "ren_burst", "tech": true, "cost": 200, "startup": 22, "active": 1, "recovery": 24,
 		"damage": 130, "hitstun": 34, "blockstun": 18, "hitstop": 9, "kb": 190, "knockdown": 110,
-		"projectile": true, "charge": 60, "charge_pct": 80, "juggle": 4, "r": 380},
+		"projectile": true, "charge": 60, "charge_pct": 80, "juggle": 4, "r": 380, "recoil": true},
 	{"name": "ren_fang", "tech": true, "cost": 100, "startup": 6, "active": 14, "recovery": 24,
 		"damage": 100, "hitstun": 40, "blockstun": 14, "hitstop": 10, "launch": 165, "kb": 15,
 		"rise": 160, "invuln": 10, "reach": 800, "y": 1500, "r": 600, "juggle": 3},
@@ -114,6 +118,22 @@ const TABLE := [
 		"reach": 1100, "y": 1100, "r": 600, "juggle": 0},
 	{"name": "ct_final", "tech": true, "damage": 190, "hitstun": 50, "blockstun": 20,
 		"hitstop": 22, "kb": 240, "knockdown": 150, "juggle": 0},
+	# Goro's ki move (Earth Stomp stays in the table as a learnable technique)
+	{"name": "gr_kiai", "tech": true, "cost": 100, "startup": 10, "active": 4, "recovery": 22,
+		"damage": 10, "hitstun": 20, "blockstun": 14, "hitstop": 8, "kb": 420, "reach": 600,
+		"y": 1100, "r": 1100, "clears_shots": true, "juggle": 2},
+	# Learnable pool (shonen research: early-tournament ki tricks, original names)
+	{"name": "pool_flash", "tech": true, "cost": 100, "startup": 12, "active": 3, "recovery": 20,
+		"damage": 5, "hitstun": 45, "hitstop": 6, "kb": 0, "reach": 500, "y": 1300, "r": 1300,
+		"unblockable": true, "juggle": 1},
+	{"name": "pool_bait", "tech": true, "cost": 100, "startup": 2, "active": 30, "recovery": 14,
+		"backstep": 90, "counter": "pool_bait_hit"},
+	{"name": "pool_bait_hit", "tech": true, "startup": 6, "active": 4, "recovery": 18, "damage": 110,
+		"hitstun": 34, "blockstun": 16, "hitstop": 12, "kb": 200, "knockdown": 100,
+		"teleport": "behind", "reach": 1100, "r": 520, "juggle": 3},
+	{"name": "pool_shot", "tech": true, "cost": 100, "startup": 8, "active": 1, "recovery": 16,
+		"damage": 60, "hitstun": 24, "blockstun": 12, "hitstop": 6, "kb": 120, "projectile": true,
+		"shot_speed": 260, "r": 220, "clash": true, "juggle": 2, "recoil": true},
 	# Throws: `startup` is the release tick of a connected grab, not a hitbox delay.
 	{"name": "throw_neutral", "startup": 48, "active": 0, "recovery": 12, "damage": 120, "kb": 130,
 		"pop": 90, "toss": [-1000, 0]},
@@ -131,7 +151,7 @@ const TABLE := [
 const TECHS := [
 	["ren_step", "ren_burst", "ren_fang", "ren_super"],
 	["mei_flicker", "mei_rush", "mei_dive", "mei_super"],
-	["gr_iron", "gr_stomp", "throw_giant", "gr_super"],
+	["gr_iron", "gr_kiai", "throw_giant", "gr_super"],
 	["ct_stance", "ct_riposte", "ct_tide", "ct_super"],
 ]
 

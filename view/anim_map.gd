@@ -37,6 +37,11 @@ const MOVES := {
 	"ct_riposte": [["armada", 0.35, 1.27, 1.6]],
 	"ct_tide": [["low_kick", 0.2, 0.6, 1.1]],
 	"ct_super": [["butterfly", 1.25, 1.9, 3.1, 2.7]],
+	"gr_kiai": [["fireball", 1.3, 2.23, 3.0]],
+	"pool_flash": [["fireball", 1.3, 2.23, 3.0]],
+	"pool_bait": [["dodge_r", 0.1, 0.5, 1.0]],
+	"pool_bait_hit": [["roundhouse", 0.4, 1.0, 1.75]],
+	"pool_shot": [["jab", 0.3, 0.57, 0.95]],
 }
 
 ## Connected throws, keyed by the thrower's move. Clip seconds: attacker plays start to
@@ -160,12 +165,16 @@ static func pose(s: GameState, i: int, clock: float) -> Dictionary:
 	return _loop(idle, clock)
 
 
-## A kit's clip for a move; kits without their own use kit % 2, then the first entry.
+## A kit's clip for a move. Kits without their own use kit % 2, then any entry the
+## move has, so a learned technique plays its owner's clip.
 static func clip_for(move_name: String, char_id: int) -> Array:
 	var row: Array = MOVES[move_name]
-	for k in [char_id, char_id % 2, 0]:
+	for k in [char_id, char_id % 2]:
 		if k < row.size() and row[k] != null:
 			return row[k]
+	for e in row:
+		if e != null:
+			return e
 	return []
 
 

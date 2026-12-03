@@ -8,10 +8,33 @@ signal finished(winner: int)
 const TICK_SEC := 1.0 / Sim.TICKS_PER_SECOND
 const MAX_TICKS_PER_FRAME := 4 ## avoid a spiral of death after a stall
 const A := FighterState.Action
-const TECH_NAMES := [["Afterimage Step", "Palm Burst", "Rising Fang", "HUNDRED FIST RUSH"],
-	["Flicker", "Mirror Rush", "Needle Dive", "THOUSAND IMAGE BARRAGE"],
-	["Iron Body", "Earth Stomp", "Giant Swing", "AVALANCHE PRESS"],
-	["Still Water", "Riposte", "Low Tide", "TEN THOUSAND RIPPLES"]]
+## Every technique's on-screen name and one-line description (move list, announcer).
+const MOVE_INFO := {
+	"ren_step": ["Afterimage Step", "short teleport dodge"],
+	"ren_burst": ["Palm Burst", "ki ball, hold to charge; off the ring it kicks you back up"],
+	"ren_fang": ["Rising Fang", "anti-air uppercut"],
+	"ren_super": ["HUNDRED FIST RUSH", "rush super"],
+	"mei_flicker": ["Flicker", "teleport behind the rival"],
+	"mei_rush": ["Mirror Rush", "multi-hit dash strike"],
+	"mei_dive": ["Needle Dive", "air dive kick"],
+	"mei_super": ["THOUSAND IMAGE BARRAGE", "rush super"],
+	"gr_iron": ["Iron Body", "armored lunging punch"],
+	"gr_stomp": ["Earth Stomp", "ground shockwave around you"],
+	"gr_kiai": ["Kiai Shout", "huge push, no damage, wipes out nearby shots"],
+	"throw_giant": ["Giant Swing", "long-reach grab that can't be broken"],
+	"gr_super": ["AVALANCHE PRESS", "armored rush super"],
+	"ct_stance": ["Still Water", "parry stance: answers strikes, sends shots back"],
+	"ct_riposte": ["Riposte", "invincible lunge"],
+	"ct_tide": ["Low Tide", "low launcher"],
+	"ct_super": ["TEN THOUSAND RIPPLES", "rush super"],
+	"pool_flash": ["Flash", "blinding burst at close range, can't be blocked"],
+	"pool_bait": ["Afterimage Bait", "hop back; a strike that reaches you is answered from behind"],
+	"pool_shot": ["Counter Shot", "fast thin shot that cancels enemy shots"],
+}
+
+
+static func move_name(move: String) -> String:
+	return MOVE_INFO[move][0] if MOVE_INFO.has(move) else move
 ## limbs that leave a ribbon while attacking: clip -> [tip bone, base bone]
 const LIMBS := {
 	"jab": ["LeftHand", "LeftForeArm"], "cross": ["RightHand", "RightForeArm"],
@@ -366,19 +389,19 @@ func _on_event(e: Dictionary) -> void:
 			sfx.play("perfect", quiet)
 		&"swing":
 			var m := Moves.get_move(Moves.id_of(e.move))
-			var tech: int = Moves.TECHS[state.fighters[who].char_id].find(e.move)
+			var tech: int = Sim.techs_of(state, who).find(e.move)
 			if tech >= 0:
 				views[who].flash = 0.8
 				views[who].flash_color = views[who].glow
 				vfx.quad(_world(state.fighters[who]) + Vector3.UP, views[who].glow, 2, 0.6, 3.0, 0.3)
 				if not demo:
-					hud.announce("", TECH_NAMES[state.fighters[who].char_id][tech], 0.6)
+					hud.announce("", move_name(e.move), 0.6)
 			sfx.play("whoosh_heavy" if m.heavy or m.tech else "whoosh", quiet - 4.0, 0.15)
 		&"super":
 			camera.close_up(who, Sim.SUPER_FREEZE / 60.0 + 0.15)
 			hud.dim = 1.2
 			hud.lines = 1.4
-			hud.announce(TECH_NAMES[state.fighters[who].char_id][3], "", 0.7, views[who].glow.lightened(0.35))
+			hud.announce(move_name(Sim.techs_of(state, who)[3]), "", 0.7, views[who].glow.lightened(0.35))
 			vfx.pillar(_world(state.fighters[who]), views[who].glow)
 			_stage.excitement = 1.0
 			sfx.play("super", quiet)
@@ -386,6 +409,12 @@ func _on_event(e: Dictionary) -> void:
 			vfx.quad(_world(state.fighters[who]) + Vector3.UP * 1.1, views[who].glow, 0, 0.6, 2.5, 0.25)
 			camera.add_shake(0.3)
 			sfx.play("burst", quiet)
+		&"recoil":
+			vfx.quad(_world(state.fighters[who]) + Vector3.DOWN * 0.2, views[who].glow, 0, 0.7, 2.5, 0.3)
+			views[who].spawn_ghost(vfx, views[who].glow, 0.4)
+		&"shot_cleared":
+			vfx.quad(pos, Color.WHITE, 0, 0.6, 2.0, 0.25)
+			sfx.play("burst", quiet - 4.0)
 		&"charge_full":
 			vfx.quad(_hands(who, _world(state.fighters[who])), Color.WHITE, 0, 0.8, 1.6, 0.25)
 			views[who].flash = 1.0

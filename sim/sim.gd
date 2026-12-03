@@ -360,7 +360,7 @@ static func _start_dodge(s: GameState, i: int, dir: int) -> void:
 static func _try_actions(s: GameState, i: int, input: InputFrame) -> bool:
 	var f := s.fighters[i]
 	var air := f.airborne()
-	var techs: Array = Moves.TECHS[f.char_id]
+	var techs: Array = techs_of(s, i)
 	var qr := I.TECH_1 | I.TECH_2
 	if not air and (f.buf | input.buttons) & qr == qr and f.buf & qr != 0 \
 			and f.ki >= Moves.get_move(Moves.id_of(techs[3])).cost:
@@ -371,7 +371,7 @@ static func _try_actions(s: GameState, i: int, input: InputFrame) -> bool:
 		if f.buf & mask == 0:
 			continue
 		var m := Moves.get_move(Moves.id_of(techs[t]))
-		if f.ki >= m.cost and (not air or m.air):
+		if f.ki >= m.cost and (not air or m.air or (m.recoil and not _inside(f.pos_x, f.pos_z))):
 			_start_move(s, i, techs[t])
 			return true
 		s.events.append({"type": &"no_ki", "who": i})
@@ -441,7 +441,7 @@ static func _start_move(s: GameState, i: int, move_name: String) -> void:
 		_enter(f, A.THROWING)
 		f.stun = 0 ## 0 = reaching, 1 = holding
 		_set_vel(f, grab.lunge if grab.lunge > 0 else 45, 0)
-		s.events.append({"type": &"throw_try", "who": i})
+		s.events.append({"type": &"throw_try", "who": i, "move": move_name})
 		return
 	f.move_tick = 0
 	_enter(f, A.ATTACK)
@@ -450,6 +450,15 @@ static func _start_move(s: GameState, i: int, move_name: String) -> void:
 	f.invuln = maxi(f.invuln, m.invuln)
 	if not m.air and not f.airborne():
 		_set_vel(f, 0, 0)
+	if m.recoil and f.airborne() and not _inside(f.pos_x, f.pos_z):
+		# a ki shot fired off the ring kicks the shooter back toward it
+		f.vel_y = maxi(f.vel_y, 95)
+		var len := maxi(1, Collision.isqrt(f.pos_x * f.pos_x + f.pos_z * f.pos_z))
+		f.vel_x = -f.pos_x * 70 / len
+		f.vel_z = -f.pos_z * 70 / len
+		s.events.append({"type": &"recoil", "who": i})
+	if m.backstep > 0:
+		_set_vel(f, -m.backstep, 0)
 	if m.super:
 		s.freeze = SUPER_FREEZE
 		s.freeze_owner = i
@@ -492,7 +501,7 @@ static func _control_attack(s: GameState, i: int, input: InputFrame) -> void:
 	if t < m.startup and (m.track or m.super or t < m.startup / 2):
 		_face(f, opp)
 
-	if m.charge > 0 and t == m.startup - 6 and input.held(tech_button(f.char_id, m.name)) \
+	if m.charge > 0 and t == m.startup - 6 and input.held(tech_button(s, i, m.name)) \
 			and f.charge_held < m.charge:
 		f.charge_held += 1
 		if f.charge_held == m.charge:
@@ -522,7 +531,7 @@ static func _control_attack(s: GameState, i: int, input: InputFrame) -> void:
 		else:
 			_friction(f, 50)
 			f.vel_y = 0
-	elif not m.air:
+	elif not m.air and not f.airborne():
 		if t >= m.startup / 3 and t < active_end and m.lunge > 0 and _dist(f, opp) > 900 and f.connected == 0:
 			_set_vel(f, mini(m.lunge, _dist(f, opp) - 850), 0)
 		else:
@@ -530,6 +539,8 @@ static func _control_attack(s: GameState, i: int, input: InputFrame) -> void:
 
 	if m.projectile and t == m.startup:
 		_spawn_projectile(s, i, m)
+	if m.clears_shots and t >= m.startup and t < active_end:
+		_clear_shots(s, i, 1800)
 
 	f.move_tick += 1
 	if f.move_tick >= Moves.total(m) and not m.dive:
@@ -552,8 +563,21 @@ static func throw_variant(buttons: int) -> String:
 
 
 ## The key that starts a technique, so holding that same key charges it.
-static func tech_button(char_id: int, move_name: String) -> int:
-	return TECH_BUTTONS[Moves.TECHS[char_id].find(move_name)]
+static func tech_button(s: GameState, i: int, move_name: String) -> int:
+	return TECH_BUTTONS[maxi(0, techs_of(s, i).find(move_name))]
+
+
+## Q, R, F and super for fighter i: the kit's, with learned techniques swapped in.
+static func techs_of(s: GameState, i: int) -> Array:
+	var kit: Array = Moves.TECHS[s.fighters[i].char_id]
+	var over: Array = s.mods[i].techs
+	if over.is_empty():
+		return kit
+	var out := kit.duplicate()
+	for k in mini(3, over.size()):
+		if over[k] != "":
+			out[k] = over[k]
+	return out
 
 
 static func _teleport(s: GameState, i: int, kind: String, input: InputFrame) -> void:
@@ -886,16 +910,14 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 	var front := def.face_x * dir_x + def.face_z * dir_z <= 0
 
 	# counter stance: the hit is caught and answered (tournament addendum, Counterfighter)
-	if def.action == A.ATTACK and not m.super:
-		var cm := Moves.get_move(def.move_id)
-		if cm.counter != "" and def.move_tick >= cm.startup and def.move_tick < cm.startup + cm.active:
-			s.hitstop = maxi(s.hitstop, 12)
-			s.events.append({"type": &"parry", "who": 1 - i, "pos": pos})
-			_start_move(s, 1 - i, cm.counter)
-			def.invuln = maxi(def.invuln, 16)
-			return 2
+	if _in_counter(def) and not m.super:
+		s.hitstop = maxi(s.hitstop, 12)
+		s.events.append({"type": &"parry", "who": 1 - i, "pos": pos})
+		_start_move(s, 1 - i, Moves.get_move(def.move_id).counter)
+		def.invuln = maxi(def.invuln, 16)
+		return 2
 
-	if def.action in [A.BLOCK, A.BLOCKSTUN] and not airborne and front:
+	if def.action in [A.BLOCK, A.BLOCKSTUN] and not airborne and front and not m.unblockable:
 		_enter(def, A.BLOCKSTUN)
 		def.stun = m.blockstun
 		var push: int = maxi(35, kb * 6 / 10)
@@ -991,9 +1013,10 @@ static func _spawn_projectile(s: GameState, i: int, m: Dictionary) -> void:
 			continue
 		var d := maxi(1, _dist(f, opp))
 		var bonus: int = m.damage * m.charge_pct * f.charge_held / (100 * m.charge) if m.charge > 0 else 0
-		var values := [1, i, f.pos_x + f.face_x * 800 / 1000, f.pos_y + 1100,
-			f.pos_z + f.face_z * 800 / 1000, f.face_x * (170 + f.charge_held) / 1000,
-			f.face_z * (170 + f.charge_held) / 1000, mini(100, d / 60 + 60), bonus]
+		var speed: int = m.shot_speed + f.charge_held
+		var values := [f.move_id, i, f.pos_x + f.face_x * 800 / 1000, f.pos_y + 1100,
+			f.pos_z + f.face_z * 800 / 1000, f.face_x * speed / 1000,
+			f.face_z * speed / 1000, mini(100, d / 60 + 60), bonus]
 		for v in stride:
 			s.projectiles[at + v] = values[v]
 		s.events.append({"type": &"burst", "who": i})
@@ -1001,9 +1024,52 @@ static func _spawn_projectile(s: GameState, i: int, m: Dictionary) -> void:
 
 
 ## A charged orb grows with the bonus damage stored in its last slot.
+## Slot 0 of a live projectile is the id of the move that fired it.
 static func projectile_radius(s: GameState, k: int) -> int:
-	return Moves.get_move(Moves.id_of("ren_burst")).r \
+	return Moves.get_move(s.projectiles[k * GameState.PROJECTILE_STRIDE]).r \
 		+ s.projectiles[k * GameState.PROJECTILE_STRIDE + 8] * 3
+
+
+## Removes enemy shots within `reach` mm of fighter i.
+static func _clear_shots(s: GameState, i: int, reach: int) -> void:
+	var f := s.fighters[i]
+	for k in GameState.MAX_PROJECTILES:
+		var at := k * GameState.PROJECTILE_STRIDE
+		if s.projectiles[at] == 0 or s.projectiles[at + 1] == i:
+			continue
+		var dx := s.projectiles[at + 2] - f.pos_x
+		var dz := s.projectiles[at + 4] - f.pos_z
+		if Collision.isqrt(dx * dx + dz * dz) <= reach:
+			s.projectiles[at] = 0
+			s.events.append({"type": &"shot_cleared", "who": i,
+				"pos": Vector3i(s.projectiles[at + 2], s.projectiles[at + 3], s.projectiles[at + 4])})
+
+
+## True while fighter f is in the active ticks of a counter stance.
+static func _in_counter(f: FighterState) -> bool:
+	if f.action != A.ATTACK:
+		return false
+	var cm := Moves.get_move(f.move_id)
+	return cm.counter != "" and f.move_tick >= cm.startup and f.move_tick < cm.startup + cm.active
+
+
+## A clashing shot cancels the first enemy shot it touches. Returns true if it did.
+static func _clash(s: GameState, k: int) -> bool:
+	var stride := GameState.PROJECTILE_STRIDE
+	var at := k * stride
+	for j in GameState.MAX_PROJECTILES:
+		var bt := j * stride
+		if j == k or s.projectiles[bt] == 0 or s.projectiles[bt + 1] == s.projectiles[at + 1]:
+			continue
+		var dx := s.projectiles[bt + 2] - s.projectiles[at + 2]
+		var dz := s.projectiles[bt + 4] - s.projectiles[at + 4]
+		if Collision.isqrt(dx * dx + dz * dz) <= projectile_radius(s, k) + projectile_radius(s, j):
+			s.events.append({"type": &"shot_cleared", "who": s.projectiles[at + 1],
+				"pos": Vector3i(s.projectiles[at + 2], s.projectiles[at + 3], s.projectiles[at + 4])})
+			s.projectiles[at] = 0
+			s.projectiles[bt] = 0
+			return true
+	return false
 
 
 static func _projectiles(s: GameState) -> void:
@@ -1020,11 +1086,22 @@ static func _projectiles(s: GameState) -> void:
 		var y := s.projectiles[at + 3]
 		var z := s.projectiles[at + 4]
 		var def := s.fighters[1 - owner]
+		var m := Moves.get_move(s.projectiles[at])
+		if m.clash and _clash(s, k):
+			continue
 		if s.phase == P.FIGHT and _hittable(def) \
 				and Collision.capsule_sphere(def.pos_x, def.pos_y, def.pos_z, BODY_RADIUS,
 					_hurt_height(def), x, y, z, projectile_radius(s, k)):
-			var m := Moves.get_move(Moves.id_of("ren_burst"))
 			if def.action == A.DODGE and _evades(s, 1 - owner, m):
+				continue
+			if _in_counter(def):
+				# a counter stance sends the shot back
+				s.projectiles[at + 1] = 1 - owner
+				s.projectiles[at + 5] = -s.projectiles[at + 5]
+				s.projectiles[at + 6] = -s.projectiles[at + 6]
+				s.projectiles[at + 7] = 60
+				s.hitstop = maxi(s.hitstop, 8)
+				s.events.append({"type": &"parry", "who": 1 - owner, "pos": Vector3i(x, y, z)})
 				continue
 			var vx := s.projectiles[at + 5]
 			var vz := s.projectiles[at + 6]
