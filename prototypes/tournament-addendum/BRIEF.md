@@ -46,7 +46,7 @@ bigger-looking fighter would mislead). Named rivals with history, meta progressi
 
 Self-check, AI vs AI at Normal, per minute: Aggressive leads attacks (54 vs 41 balanced), Defensive
 leads blocks (18 vs 7), Evasive leads dodges (9 vs 0), Opportunist leads throws (4 vs 2). Kit round
-robin: each kit wins 8 to 10 of 18.
+robin: each kit wins 8 to 10 of 18 (a small sample; see the Ki bar section for a larger rerun).
 
 Personality chances are capped (defend, dodge and throw-break at 90%, idling at 60%), so no
 personality turns into an idle bot at Easy or a wall at Hard. Against Balanced on Hard, no
@@ -106,3 +106,18 @@ so a full bar is a choice: one super, or two or three tricks. Deep Well (common 
 adds a segment, up to 7. `FighterModifiers.max_ki_bonus` and `Sim.max_ki` carry it. Ki gain is
 unchanged, so a super takes about a third longer to save for. Playtest: does Ki still feel scarce, and
 do players ever spend down instead of saving for the super?
+
+Kit round robin, `tools/kit_robin.gd` (AI vs AI, Normal, Balanced, 150 matches per kit). The old bar
+was run in the same build by capping Ki at 300 and setting super costs back to 300:
+
+| Kit | Old bar: wins | New bar: wins | Old: supers per match | New: supers per match |
+|---|---|---|---|---|
+| Ren | 49% | 54% | 0.54 | 0.15 |
+| Mei | 46% | 48% | 1.18 | 0.59 |
+| Goro | 54% | 45% | 1.07 | 0.58 |
+| Sora | 49% | 52% | 0.94 | 0.41 |
+
+Every kit stays within 45% to 55% on both bars. With 150 matches each, a gap under about 10 points
+is noise, so the Goro drop (54% to 45%) is borderline. The clear change is supers: about half as many,
+and Ren almost never reaches 4 segments because the AI spends Ki on Palm Burst. Average match length
+did not move (112 s vs 113 s). The 18-match sample above was noise: the old bar alone gave 6 to 12 wins.
