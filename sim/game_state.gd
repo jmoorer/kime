@@ -28,13 +28,18 @@ var projectiles := PackedInt64Array()
 
 ## Match config, fixed at creation. Not part of the hashed state.
 var mods: Array[FighterModifiers] = [FighterModifiers.new(), FighterModifiers.new()]
+## Training: no rounds or timer, health and Ki refill, KO and ring-out reset positions.
+var training := false
 ## What happened during the last step, for visuals and audio. Never read by the sim.
 var events: Array[Dictionary] = []
 
 
-static func create(seed: int, chars: Array = [0, 1], p_mods: Array = []) -> GameState:
+static func create(seed: int, chars: Array = [0, 1], p_mods: Array = [], p_training := false) -> GameState:
 	var s := GameState.new()
 	s.rng_state = seed if seed != 0 else 1
+	s.training = p_training
+	if p_training:
+		s.phase = Phase.FIGHT
 	s.projectiles.resize(PROJECTILE_STRIDE * MAX_PROJECTILES)
 	if p_mods.size() == 2:
 		s.mods = [p_mods[0], p_mods[1]]
@@ -54,7 +59,8 @@ func serialize() -> PackedByteArray:
 	return data.to_byte_array()
 
 
-static func deserialize(bytes: PackedByteArray, p_mods: Array[FighterModifiers] = []) -> GameState:
+static func deserialize(bytes: PackedByteArray, p_mods: Array[FighterModifiers] = [],
+		p_training := false) -> GameState:
 	var data := bytes.to_int64_array()
 	var s := GameState.new()
 	for i in FIELDS.size():
@@ -67,11 +73,12 @@ static func deserialize(bytes: PackedByteArray, p_mods: Array[FighterModifiers] 
 	s.projectiles = data.slice(at)
 	if p_mods.size() == 2:
 		s.mods = p_mods
+	s.training = p_training
 	return s
 
 
 func duplicate_state() -> GameState:
-	return GameState.deserialize(serialize(), mods)
+	return GameState.deserialize(serialize(), mods, training)
 
 
 func hash_hex() -> String:

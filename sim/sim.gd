@@ -679,7 +679,8 @@ static func _physics(s: GameState, i: int) -> void:
 	f.pos_z += f.vel_z
 
 	# Walking and dashing never step off the ring; only jumps and knockback can.
-	if not was_air and was_inside and f.action not in [A.HITSTUN, A.LAUNCHED, A.KO]:
+	# Training has no ring-outs: the edge is a wall for everything.
+	if s.training or (not was_air and was_inside and f.action not in [A.HITSTUN, A.LAUNCHED, A.KO]):
 		f.pos_x = clampi(f.pos_x, -RING_HALF, RING_HALF)
 		f.pos_z = clampi(f.pos_z, -RING_HALF, RING_HALF)
 	# Below the rim, the ring's side wall is solid.
@@ -1028,6 +1029,9 @@ static func _check_round(s: GameState) -> void:
 		var f := s.fighters[i]
 		out[i] = f.pos_y <= OUT_FLOOR and not _inside(f.pos_x, f.pos_z)
 	var dead: Array[bool] = [s.fighters[0].health <= 0, s.fighters[1].health <= 0]
+	if s.training:
+		_training(s, dead[0] or dead[1] or out[0] or out[1])
+		return
 	s.timer -= 1
 	var winner := -1
 	var reason := 0
@@ -1058,3 +1062,18 @@ static func _check_round(s: GameState) -> void:
 	s.hitstop = maxi(s.hitstop, 24)
 	_set_phase(s, P.ROUND_END)
 	s.events.append({"type": &"round_end", "who": winner, "reason": reason})
+
+
+## Training never ends a round: Ki stays full, health refills once a combo is over,
+## and a KO puts both fighters back on their marks. Ring-outs cannot happen (_physics).
+static func _training(s: GameState, reset: bool) -> void:
+	if reset:
+		s.projectiles.fill(0)
+		for i in 2:
+			reset_fighter(s, i)
+		s.events.append({"type": &"training_reset"})
+	for i in 2:
+		var f := s.fighters[i]
+		f.ki = FighterState.MAX_KI
+		if f.combo_hits == 0:
+			f.health = max_health(s, i)

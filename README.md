@@ -18,6 +18,8 @@ Start with [docs/HANDOFF.md](docs/HANDOFF.md), then [GDD](docs/GDD.md), [BETA_SC
 ## Play
 Tournament Run (5 fights, pick a scroll after each win) or Versus against the AI. Ren (X Bot) and Mei (Y Bot).
 
+**Training** puts you in the White Hall, an endless pale room, against a dummy. No rounds or timer, health and Ki refill, and the ring is flat with no ring-outs (its edge is a wall), and a KO puts both fighters back on their marks. A panel shows your last move's frame data and the latest combo's hits and damage. Esc sets the dummy (Stand, Block, Jump, Dodge, CPU) or resets positions; backquote shows the hitboxes.
+
 | Input | Action |
 |---|---|
 | WASD, double-tap | Move around your rival, dash |

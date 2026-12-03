@@ -20,6 +20,10 @@ var _ghost := [1.0, 1.0]
 var _time := 0.0
 var demo := false
 var hotseat := false
+var training := false
+var _readout := Label.new()
+var _last_move := 0
+var _last_combo := [0, 0] ## hits, damage the dummy took in the latest combo
 
 
 static func label(text: String, size: int, color: Color = Color.WHITE, outline: int = 8) -> Label:
@@ -72,6 +76,11 @@ func _ready() -> void:
 	_hint.offset_bottom = -4
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_hint)
+	_readout = label("", 18, Color.WHITE, 6)
+	_readout.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_readout.position = Vector2(36, 120)
+	_readout.visible = false
+	add_child(_readout)
 
 
 func announce(text: String, sub: String = "", hold: float = 1.0, color := Color(1.0, 0.86, 0.3)) -> void:
@@ -120,11 +129,31 @@ func update(state: GameState, delta: float) -> void:
 	screen_mat.set_shader_parameter("flash", flash)
 	_bars.visible = not demo
 	_hint.visible = not demo
+	_readout.visible = training
 	_hint.offset_top = -44 if hotseat else -24
 	_hint.text = "WASD move (double-tap dash) · LMB light · RMB heavy +W/S/A/D · Space jump · Shift block/dodge · E throw · Q R F, Q+R super · C charge · Esc"
 	if hotseat:
 		_hint.text = "P1  WASD · LMB/V light · RMB/B heavy · Space jump · Left Shift block · E throw · Q R F, Q+R super · C charge\nP2  Arrows · J light · K heavy · L jump · Right Shift block · P throw · U I O, U+I super · M charge"
+	if training:
+		_update_readout(state)
 	_bars.queue_redraw()
+
+
+## Training: frame data of your last move and what the latest combo did to the dummy.
+func _update_readout(state: GameState) -> void:
+	var me := state.fighters[0]
+	var dummy := state.fighters[1]
+	if me.action == FighterState.Action.ATTACK:
+		_last_move = me.move_id
+	if dummy.combo_hits > 0:
+		_last_combo = [dummy.combo_hits, dummy.combo_damage]
+	var text := "LAST MOVE  —"
+	if _last_move != 0:
+		var m := Moves.get_move(_last_move)
+		text = "LAST MOVE  %s\nstartup %d · active %d · recovery %d · total %d\nhitstun %d · blockstun %d · damage %d · Ki cost %d" % [
+			m.name, m.startup, m.active, m.recovery, Moves.total(m), m.hitstun, m.blockstun, m.damage, m.cost]
+	text += "\n\nCOMBO  %d hits · %d damage" % _last_combo
+	_readout.text = text
 
 
 func _quad(x0: float, x1: float, y: float, h: float, color: Color, skew: float, mirror: bool, width: float) -> void:
@@ -154,7 +183,7 @@ func _draw_bars() -> void:
 		var color := Color(1.0, 0.82, 0.2) if ratio > 0.3 else Color(1.0, 0.45, 0.2).lerp(Color.WHITE, 0.25 + 0.25 * sin(_time * 12.0))
 		_quad(36 + bar * (1.0 - ratio), 36 + bar, 26, 26, color, 9, m, size.x)
 		_quad(36 + bar * (1.0 - ratio), 36 + bar, 26, 8, Color(1, 1, 1, 0.35), 3, m, size.x)
-		for k in Sim.ROUNDS_TO_WIN:
+		for k in (0 if training else Sim.ROUNDS_TO_WIN):
 			var x := 36 + bar - 18 - k * 30
 			var at := Vector2(size.x - x if m else x, 74)
 			_bars.draw_circle(at, 11, Color(0.05, 0.02, 0.08, 0.9))
@@ -178,6 +207,8 @@ func _draw_bars() -> void:
 		var kx := 36.0 if not m else size.x - 336.0
 		_bars.draw_string_outline(font, Vector2(kx, size.y - 74), status, align, 300, 18, 6, Color(0.05, 0.02, 0.08))
 		_bars.draw_string(font, Vector2(kx, size.y - 74), status, align, 300, 18, Color(0.7, 0.9, 1.0))
+	if training:
+		return
 	var secs := str(ceili(_state.timer / 60.0))
 	var c := Vector2(size.x * 0.5, 46)
 	_bars.draw_circle(c, 40, Color(0.05, 0.02, 0.08, 0.9))

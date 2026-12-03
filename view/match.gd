@@ -48,15 +48,16 @@ var _stage := Stage.new()
 
 
 func _ready() -> void:
-	state = GameState.create(config.seed, config.chars, config.get("mods", []))
+	state = _new_state()
 	prev_state = state
 	var demo: bool = config.demo
 	for i in 2:
-		var c := AIController.new()
+		var c := DummyController.new() if i == 1 and _training() else AIController.new()
 		c.fighter_index = i
 		c.difficulty = config.difficulty
 		c.rng = config.seed * 31 + 17 * i + 5
 		ai.append(c)
+	_stage.training = _training()
 	add_child(_stage)
 	add_child(vfx)
 	for i in 2:
@@ -75,10 +76,29 @@ func _ready() -> void:
 	camera.side_view = _hotseat()
 	hud.demo = demo
 	hud.hotseat = _hotseat()
+	hud.training = _training()
 	add_child(hud)
 	camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
-	if not demo:
+	if _training():
+		hud.announce("TRAINING", "Esc for dummy settings and reset", 1.2)
+	elif not demo:
 		_announce_round()
+
+
+func _new_state() -> GameState:
+	return GameState.create(config.seed, config.chars, config.get("mods", []), _training())
+
+
+## No rounds, the rival is a dummy (DummyController) and health and Ki refill.
+func _training() -> bool:
+	return config.get("training", false)
+
+
+## Training only: both fighters back on their marks with a fresh state.
+func reset() -> void:
+	state = _new_state()
+	prev_state = state
+	camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
 
 
 ## Two humans on one keyboard.
@@ -405,6 +425,8 @@ func _on_event(e: Dictionary) -> void:
 			if not demo:
 				hud.announce("FIGHT!", "", 0.45)
 				sfx.play("gong", -2.0)
+		&"training_reset":
+			camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
 		&"round_start":
 			camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
 			if not demo:

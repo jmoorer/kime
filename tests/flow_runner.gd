@@ -198,6 +198,24 @@ func _run() -> void:
 	await _shot("lose")
 	await _press("Main menu")
 
+	await _press("Training")
+	await _press("START")
+	m = _main._match
+	_check(m.config.get("training", false) and m.state.phase == GameState.Phase.FIGHT, "training starts fighting at once")
+	_check(m.ai[1] is DummyController, "training rival is the dummy")
+	await _wait(30)
+	await _shot("training")
+	_main._unhandled_input(esc)
+	await _wait(3)
+	await _press("Dummy: Stand")
+	_check((m.ai[1] as DummyController).mode == DummyController.Mode.BLOCK, "pause cycles the dummy")
+	m.state.fighters[0].pos_x = 0
+	await _press("Reset positions")
+	_check(m.state.fighters[0].pos_x == -Sim.START_X and not get_root().get_tree().paused, "reset puts fighters back")
+	_main._unhandled_input(esc)
+	await _wait(3)
+	await _press("Quit to menu")
+
 	await _press("Tournament Run")
 	await _press("ENTER THE TOURNAMENT")
 	await _shot("prefight")

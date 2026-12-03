@@ -7,15 +7,62 @@ const CROWD := preload("res://view/shaders/crowd.gdshader")
 
 var crowd_material := ShaderMaterial.new()
 var excitement := 0.0
+var training := false ## the White Hall: an endless pale room instead of the temple grounds
 var _mats := {}
 
 
 func _ready() -> void:
+	if training:
+		_white_hall()
+		_merge_static()
+		return
 	_environment()
 	_ring()
 	_grounds()
 	_crowd()
 	_merge_static()
+
+
+func _white_hall() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.9, 0.91, 0.94)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.85, 0.87, 0.92)
+	env.ambient_light_energy = 0.35
+	env.glow_enabled = true
+	env.glow_intensity = 0.3
+	env.glow_hdr_threshold = 1.3 ## the pale room sits near 1.0: keep it from blooming out
+	env.fog_enabled = true
+	env.fog_light_color = env.background_color
+	env.fog_density = 0.025
+	env.fog_sky_affect = 0.0
+	var world := WorldEnvironment.new()
+	world.environment = env
+	add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-60, 30, 0)
+	sun.light_energy = 0.4
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 30.0
+	add_child(sun)
+	var tile := func(half: float) -> ShaderMaterial:
+		var m := ShaderMaterial.new()
+		m.shader = FLOOR
+		m.set_shader_parameter("stone", Color(0.74, 0.75, 0.79))
+		m.set_shader_parameter("groove", Color(0.5, 0.53, 0.6))
+		m.set_shader_parameter("accent", Color(0.36, 0.42, 0.56))
+		m.set_shader_parameter("half_size", half)
+		return m
+	var half := Sim.RING_HALF * 0.001 + 0.35
+	var top := PlaneMesh.new()
+	top.size = Vector2(half, half) * 2.0
+	_mesh(top, Vector3(0, 0.002, 0), tile.call(half))
+	# a flat ring painted on a floor that runs on into the fog; the edge is a wall in training
+	var floor := PlaneMesh.new()
+	floor.size = Vector2(400, 400)
+	_mesh(floor, Vector3.ZERO, tile.call(1000.0))
 
 
 func _process(delta: float) -> void:

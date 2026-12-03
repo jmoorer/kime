@@ -267,6 +267,40 @@ func test_walking_stays_in_ring_and_timer() -> bool:
 	return true
 
 
+func test_training_never_ends_and_refills() -> bool:
+	var s := GameState.create(1, [0, 1], [], true)
+	assert_eq(s.phase, GameState.Phase.FIGHT, "training skips the intro")
+	s.fighters[0].ki = 0
+	s = _go(s, 0, 0, Sim.ROUND_TIME + 10)
+	assert_eq(s.phase, GameState.Phase.FIGHT, "no timer in training")
+	assert_eq(s.fighters[0].ki, FighterState.MAX_KI, "Ki refills")
+	assert_eq(s.duplicate_state().training, true, "flag survives a step")
+	s.fighters[0].pos_x = -650
+	s.fighters[1].pos_x = 650
+	s = _go(s, I.LIGHT, 0, 4)
+	s = _go(s, 0, 0, 6)
+	assert_eq(s.fighters[1].health < FighterState.MAX_HEALTH, true, "damage shows during the combo")
+	s = _go(s, 0, 0, 60)
+	assert_eq(s.fighters[1].health, FighterState.MAX_HEALTH, "health refills after the combo")
+	s.fighters[1].health = 1
+	s.fighters[1].combo_hits = 1
+	s.fighters[0].pos_x = -650
+	s.fighters[1].pos_x = 650
+	_events.clear()
+	s = _go(s, I.LIGHT, 0, 12)
+	assert_eq(_events.has(&"training_reset"), true, "a KO resets")
+	assert_eq([s.fighters[0].pos_x, s.fighters[1].pos_x, s.phase], [-Sim.START_X, Sim.START_X, GameState.Phase.FIGHT], "back on the marks, still fighting")
+	s.fighters[0].pos_x = Sim.RING_HALF - 1500
+	s.fighters[1].pos_x = Sim.RING_HALF - 200
+	_events.clear()
+	s = _go(s, I.FORWARD | I.HEAVY)
+	s = _go(s, I.FORWARD, 0, 90)
+	assert_eq(_events.has(&"hit"), true, "ring-out blow lands")
+	assert_eq([s.fighters[1].pos_x <= Sim.RING_HALF, s.fighters[1].pos_y >= 0, _events.has(&"training_reset")],
+		[true, true, false], "no ring-out: the edge is a wall")
+	return true
+
+
 func test_modifiers_apply() -> bool:
 	var m := FighterModifiers.new()
 	m.start_round_ki = 100

@@ -170,6 +170,7 @@ func _show_title() -> void:
 	_text(box, "one strike, total focus", 22)
 	_button(box, "Tournament Run", _show_select.bind("run"))
 	_button(box, "Versus", _show_select.bind("versus"))
+	_button(box, "Training", _show_select.bind("training"))
 	# local versus is post-beta (BETA_SCOPE); this is for the M1 feel test
 	_button(box, "Hotseat test", _show_select.bind("hotseat"))
 	_button(box, "How to play", _show_how_to)
@@ -212,6 +213,13 @@ func _show_select(mode: String) -> void:
 		_button(box, "FIGHT", func() -> void:
 			_play({"chars": [_chosen, _rival], "difficulty": _difficulty,
 				"seed": randi() % 100000 + 1, "demo": false})).grab_focus.call_deferred()
+	elif mode == "training":
+		_button(box, "Dummy: %s" % NAMES[_rival], func() -> void:
+			_rival = 1 - _rival
+			_show_select(mode))
+		_button(box, "START", func() -> void:
+			_play({"chars": [_chosen, _rival], "difficulty": _difficulty,
+				"seed": randi() % 100000 + 1, "demo": false, "training": true})).grab_focus.call_deferred()
 	elif mode == "hotseat":
 		_button(box, "Player 2: %s" % NAMES[_rival], func() -> void:
 			_rival = 1 - _rival
@@ -287,6 +295,14 @@ func _pause() -> void:
 	_match.hud.visible = false
 	var box := _new_page("PAUSED", 0.6)
 	_button(box, "Resume", _resume)
+	if _match.config.get("training", false):
+		var dummy: DummyController = _match.ai[1]
+		_button(box, "Dummy: %s" % DummyController.MODE_NAMES[dummy.mode], func() -> void:
+			dummy.mode = ((dummy.mode + 1) % DummyController.MODE_NAMES.size()) as DummyController.Mode
+			_pause())
+		_button(box, "Reset positions", func() -> void:
+			_match.reset()
+			_resume())
 	var help := HOW_TO
 	if _match.config.get("hotseat", false):
 		help += "\n\n" + HOTSEAT_HELP
