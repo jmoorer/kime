@@ -26,6 +26,9 @@ const PERSONALITIES := [
 		"walk": 150, "tech_throw": 200},
 ]
 
+## Close-range ki attacks (Ember Palm) only fire inside this distance; farther they whiff.
+const CLOSE_KI_RANGE := 1500
+
 ## [direction, mm travelled] for the throws that can carry someone out; the slam cannot.
 const THROW_TRAVEL := [[I.FORWARD, 5500], [0, 2600], [I.LEFT, 3800], [I.RIGHT, 3800]]
 
@@ -102,14 +105,36 @@ func decide(state: GameState) -> InputFrame:
 	if _history.size() > delay + 1:
 		_history.pop_front()
 	var seen: Dictionary = _history[0]
-	if state.hitstop > 0 or state.freeze > 0:
-		return InputFrame.new(_plan[0] if not _plan.is_empty() else 0)
-
 	var dist := Sim._dist(me, opp)
+	if state.hitstop > 0 or state.freeze > 0:
+		return InputFrame.new(_guard_close_ki(state, _plan[0] if not _plan.is_empty() else 0, dist))
+
 	_react(state, me, opp, seen, dist)
 	if _plan.is_empty():
 		_think(state, me, opp, seen, dist)
-	return InputFrame.new(_plan.pop_front() if not _plan.is_empty() else 0)
+	return InputFrame.new(_guard_close_ki(state, _plan.pop_front() if not _plan.is_empty() else 0, dist))
+
+
+## The key of a learned close-range ki attack (Ember Palm), or 0. Kit moves are left
+## out, so Versus AI plays exactly as before.
+func _close_ki_key(state: GameState) -> int:
+	var techs := Sim.techs_of(state, fighter_index)
+	var kit: Array = Moves.TECHS[state.fighters[fighter_index].char_id]
+	for k in 3:
+		var m := Moves.get_move(Moves.id_of(techs[k]))
+		if techs[k] != kit[k] and m.ki_attack and not m.projectile:
+			return Sim.TECH_BUTTONS[k]
+	return 0
+
+
+## Drops a planned close-range ki attack while the rival is out of reach, and replans.
+func _guard_close_ki(state: GameState, buttons: int, dist: int) -> int:
+	var key := _close_ki_key(state)
+	if key == 0 or buttons & key == 0 or dist <= CLOSE_KI_RANGE \
+			or buttons & (I.TECH_1 | I.TECH_2) == I.TECH_1 | I.TECH_2: ## the super stays
+		return buttons
+	_plan.clear()
+	return buttons & ~key
 
 
 func _toward_center(me: FighterState) -> int:
@@ -300,7 +325,8 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 					_press(I.TECH_2 if me.ki >= 200 else I.TECH_1, 20)
 	else:
 		var blocking: bool = seen.action == A.BLOCK
-		match _pick({&"light": 40, &"launcher": 12, &"sweep": 8, &"smash": 8 + (_pct("edge", 18) if edge_of(opp) < 2500 else 0),
+		var palm := _close_ki_key(state) if me.ki >= 100 and dist <= CLOSE_KI_RANGE else 0
+		match _pick({&"palm": 14 if palm != 0 else 0, &"light": 40, &"launcher": 12, &"sweep": 8, &"smash": 8 + (_pct("edge", 18) if edge_of(opp) < 2500 else 0),
 				&"throw": 8 + (30 if blocking else 0), &"guard": 8 + difficulty * 3, &"back": 8, &"circle": 6,
 				&"sidestep": _bonus("sidestep")}):
 			&"light":
@@ -319,6 +345,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 				_hold(mask, 3) ## a buffered throw reads the held direction
 				_hold(0, 17)
 			&"guard": _hold(I.BLOCK, 20)
+			&"palm": _press(palm, 24)
 			&"sidestep":
 				_sidestep(strafe)
 				_press(I.LIGHT, 9)

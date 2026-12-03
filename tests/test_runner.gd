@@ -526,6 +526,39 @@ func test_run_ki_attack_rules() -> bool:
 	return true
 
 
+## Ember Palm reaches about 1.6 m: the AI must not fire it from zoning range.
+func test_ai_palm_only_up_close() -> bool:
+	var palm := FighterModifiers.new()
+	palm.techs = ["", "pool_palm", ""]
+	var uses := 0
+	var far := 0
+	for k in 4:
+		var s := GameState.create(k + 3, [k % 4, [1, 3][k % 2]], [FighterModifiers.new(), palm])
+		var ais := [AIController.new(), AIController.new()]
+		for i in 2:
+			ais[i].fighter_index = i
+			ais[i].difficulty = AIController.Difficulty.NORMAL
+			ais[i].rng = k * 17 + i + 5
+			ais[i].personality = 3 if i == 1 else 0 ## evasive zones the most
+		assert_eq(ais[0]._close_ki_key(s), 0, "kit moves never count as a learned palm")
+		var last := -1
+		for t in 60 * 90:
+			var f: Array[InputFrame] = [ais[0].decide(s), ais[1].decide(s)]
+			s = Sim.step(s, f)
+			var me := s.fighters[1]
+			if me.action == A.ATTACK and me.move_id == Moves.id_of("pool_palm") and last != me.move_id:
+				uses += 1
+				if Sim._dist(me, s.fighters[0]) > AIController.CLOSE_KI_RANGE + 200:
+					far += 1
+			last = me.move_id if me.action == A.ATTACK else -1
+			if s.phase == GameState.Phase.MATCH_END:
+				break
+	print("  ember palm: %d uses, %d from afar" % [uses, far])
+	assert_eq(uses > 0, true, "the AI uses Ember Palm")
+	assert_eq(far, 0, "never from afar")
+	return true
+
+
 func test_weighted_gi() -> bool:
 	var id := Upgrades.LIST.map(func(u: Dictionary) -> String: return u.name).find("Weighted Gi")
 	assert_eq(Upgrades.LIST[id].rare, true, "weighted gi is rare")
