@@ -38,6 +38,7 @@ var _mode := "versus"
 var _config := {}
 var _paused := false
 var _reads := [0, 0] ## personalities guessed right, guesses made (addendum experiment)
+var _health_left := -1
 
 
 func _ready() -> void:
@@ -76,10 +77,13 @@ func _start_match(config: Dictionary) -> void:
 	_match.finished.connect(_on_finished)
 
 
-func _demo() -> void:
-	if _match != null and _match.config.demo:
-		return
-	_start_match({"chars": [0, 1], "difficulty": 2, "seed": randi() % 100000 + 1, "demo": true})
+## A background AI match. With a config (tournament preview), it shows that pairing instead.
+func _demo(config: Dictionary = {}) -> void:
+	if config.is_empty():
+		if _match != null and _match.config.demo and not _match.config.get("preview", false):
+			return
+		config = {"chars": [0, 1], "difficulty": 2, "seed": randi() % 100000 + 1, "demo": true}
+	_start_match(config)
 
 
 func _on_finished(winner: int) -> void:
@@ -89,6 +93,7 @@ func _on_finished(winner: int) -> void:
 		return
 	_match.hud.visible = false
 	if _mode == "run":
+		_health_left = _match.state.fighters[0].health
 		_show_guess(winner == 0)
 		return
 	var title := "YOU WIN" if winner == 0 else "YOU LOSE"
@@ -194,7 +199,7 @@ func _show_select(mode: String) -> void:
 	var box := _new_page("CHOOSE YOUR FIGHTER", 0.62)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 40)
+	row.add_theme_constant_override("separation", 16)
 	box.add_child(row)
 	for i in NAMES.size():
 		var col := VBoxContainer.new()
@@ -203,8 +208,8 @@ func _show_select(mode: String) -> void:
 		_button(col, ("> %s <" % NAMES[i]) if _chosen == i else NAMES[i], func() -> void:
 			_chosen = i
 			_rival = (i + 1) % NAMES.size()
-			_show_select(mode))
-		_text(col, BLURB[i], 18)
+			_show_select(mode), 290)
+		_text(col, BLURB[i], 16)
 		if mode == "run":
 			var probe := Tournament.new(i, 1)
 			_text(col, "Best run: %d of 5 wins" % probe.best(), 16)
@@ -246,7 +251,10 @@ func _upgrade_names(ids: Array) -> String:
 
 
 func _show_prefight() -> void:
-	_demo()
+	var preview := _run.match_config()
+	preview.demo = true
+	preview.preview = true ## you against your next rival, behind the page
+	_demo(preview)
 	var box := _new_page(Tournament.ROUNDS[_run.fight].to_upper(), 0.7)
 	_text(box, "Fight %d of 5" % (_run.fight + 1), 24)
 	if _run.fight >= Tournament.QUALIFIERS:
@@ -254,6 +262,9 @@ func _show_prefight() -> void:
 	var opp := _run.opponent
 	_text(box, "%s  vs  %s" % [NAMES[_run.fighter], opp.name], 40)
 	_text(box, "of the %s  ·  %s style" % [opp.title, STYLES[opp.kit]], 22).modulate = opp.palette[2].lightened(0.3)
+	if _run.scouted:
+		_text(box, "Scouted: fights %s" % AIController.PERSONALITY_NAMES[opp.personality], 24)
+	_text(box, "Your health: %d" % _run.max_health(), 22)
 	_text(box, "Rival difficulty: %s" % DIFFICULTY[Tournament.DIFFICULTY[_run.fight]])
 	_text(box, "Rival scrolls: %s" % _upgrade_names(_run.opponent_taken))
 	_text(box, "Your scrolls: %s" % _upgrade_names(_run.taken))
@@ -279,6 +290,9 @@ func _bracket_text() -> String:
 
 ## Addendum experiment: guess the rival's personality before it is revealed.
 func _show_guess(won: bool) -> void:
+	if _run.scouted: ## nothing to guess
+		_after_run_fight(won)
+		return
 	var opp := _run.opponent
 	var box := _new_page("HOW DID %s FIGHT?" % opp.name.to_upper(), 0.78)
 	var row := HBoxContainer.new()
@@ -297,8 +311,8 @@ func _show_guess(won: bool) -> void:
 
 
 func _after_run_fight(won: bool) -> void:
-	if _run.finish_fight(won):
-		_show_upgrades()
+	if _run.finish_fight(won, _health_left):
+		_show_prep()
 		return
 	var champion := _run.champion()
 	var box := _new_page("TOURNAMENT CHAMPION" if champion else "RUN OVER", 0.75)
@@ -308,6 +322,23 @@ func _after_run_fight(won: bool) -> void:
 	_text(box, "Seed %d" % _run.seed_value, 16)
 	_button(box, "New run", _show_select.bind("run"))
 	_button(box, "Main menu", _show_title)
+
+
+## Attrition (addendum experiment): one preparation action between fights.
+func _show_prep() -> void:
+	var box := _new_page("BETWEEN BOUTS", 0.78)
+	var full := FighterState.MAX_HEALTH + Upgrades.build(_run.taken).max_health_bonus
+	_text(box, "Wounds %d  ·  next fight at %d of %d health" % [_run.wounds, _run.max_health(), full], 26)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	box.add_child(row)
+	for k in Tournament.PREP.size():
+		var action: String = Tournament.PREP[k]
+		var b := _button(row, "%s\n\n%s" % [action, Tournament.PREP_TEXT[k]], func() -> void:
+			_run.prep(action)
+			_show_upgrades(), 260)
+		b.custom_minimum_size = Vector2(260, 160)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func _show_upgrades() -> void:

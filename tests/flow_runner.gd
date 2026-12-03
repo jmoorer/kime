@@ -233,6 +233,10 @@ func _run() -> void:
 			await _shot("guess")
 		await _press("Balanced")
 		await _press("Continue")
+		if fight < 4:
+			if fight == 0:
+				await _shot("prep")
+			await _press("Rest")
 		var picks: int = _main._run.picks_left
 		while fight < 4 and picks > 0:
 			if fight == 0:

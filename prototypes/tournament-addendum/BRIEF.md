@@ -33,3 +33,28 @@ RESULT:     (after playtest)
 ## Not in scope
 Bo, Odo and the Quaternius skins on other branches. Body scaling (sim hurtboxes do not scale, so a
 bigger-looking fighter would mislead). Named rivals with history, meta progression, multiplayer.
+
+## Built (2026-12-03)
+- **Part 1:** `run/tournament.gd` generates contestants. `input/ai_controller.gd` has 5 personalities
+  as weight multipliers (BALANCED is unchanged from before). The bracket, the guess page and the
+  "Rivals read" tally are in `view/main.gd`. The pre-fight page shows you against your next rival
+  behind it.
+- **Part 2:** Goro (Grappler) and Sora (Counterfighter) are in `sim/moves.gd`, using existing clips.
+  The sim gains move armor, command grabs and a counter stance.
+- **Part 3:** wounds are half the health lost and lower max health for the next fight (capped at 600).
+  Between fights you pick Rest (wounds ÷ 4), Train (+1 scroll pick) or Scout (personality shown, no guess).
+
+Self-check, AI vs AI at Normal, per minute: Aggressive leads attacks (54 vs 41 balanced), Defensive
+leads blocks (18 vs 7), Evasive leads dodges (9 vs 0), Opportunist leads throws (4 vs 2). Kit round
+robin: each kit wins 8 to 10 of 18.
+
+Known limits: the in-fight health bar shows full at the reduced max, so wounds only show on the
+pre-fight and between-bouts pages. Goro and Sora reuse stock clips, so the stomp and parry read weakly.
+
+## How to playtest
+Run `godot --path .` or serve `build/web` (the `kime-web` launch config). Play at least 2 Tournament
+Runs and write down the following:
+1. Before each guess, could you name how the rival fought? What gave it away (look, kit, behaviour)?
+2. The "Rivals read: X of Y" line at the end of the run.
+3. Did any two opponents feel like the same bot?
+4. Did wounds and the Rest, Train or Scout pick change how you played, or was it always Rest?

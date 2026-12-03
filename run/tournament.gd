@@ -10,6 +10,12 @@ const DIFFICULTY := [0, 1, 1, 2, 2]
 const OPPONENT_UPGRADES := [0, 1, 1, 2, 3]
 const QUALIFIERS := 2 ## fights before the bracket
 const SAVE := "user://best_run.cfg"
+## Attrition (addendum experiment): half of a fight's lost health stays as wounds,
+## which lower max health for the next fight. Rest cuts them to a quarter.
+const WOUND_CAP := 600
+const PREP := ["Rest", "Train", "Scout"]
+const PREP_TEXT := ["Heal most of your wounds.", "Pick one extra scroll.",
+	"Learn how your next rival fights."]
 const FIRST := ["Ka", "Ro", "Shi", "Ta", "Mi", "Ze", "Ha", "Ku", "Ri", "So", "Ya", "No", "Fu", "Ga", "To", "Ise", "Ura", "Ken"]
 const END := ["n", "ra", "ki", "to", "ya", "ro", "shi", "ma", "ru", "zo", "ji", "ko", "dai", "ne"]
 ## Titles name a school, never the personality, so the player has to read it from play.
@@ -30,6 +36,8 @@ var stages: Array = []
 var opponent: Dictionary = {}
 var opponent_taken: Array = []
 var picks_left := 0
+var wounds := 0
+var scouted := false
 
 
 func _init(p_fighter: int, p_seed: int) -> void:
@@ -84,6 +92,7 @@ func _roll_opponent() -> void:
 	for k in OPPONENT_UPGRADES[fight]:
 		opponent.taken.append(_draw(opponent.taken))
 	opponent_taken = opponent.taken
+	scouted = false
 
 
 ## One random upgrade id, rares about 20% of the time, respecting stack caps.
@@ -105,17 +114,33 @@ func offers() -> Array[int]:
 	return out
 
 
+## Max health the player starts the next fight with.
+func max_health() -> int:
+	return FighterState.MAX_HEALTH + Upgrades.build(taken).max_health_bonus - wounds
+
+
+func prep(action: String) -> void:
+	match action:
+		"Rest": wounds /= 4
+		"Train": picks_left += 1
+		"Scout": scouted = true
+
+
 func match_config() -> Dictionary:
+	var mine := Upgrades.build(taken)
+	mine.max_health_bonus -= wounds
 	return {
 		"chars": [fighter, opponent.kit], "difficulty": DIFFICULTY[fight], "seed": seed_value + fight,
-		"mods": [Upgrades.build(taken), Upgrades.build(opponent_taken)],
+		"mods": [mine, Upgrades.build(opponent_taken)],
 		"looks": [{}, {"body": opponent.body, "palette": opponent.palette}],
 		"personality": [0, opponent.personality], "names": ["", opponent.name],
 	}
 
 
-## Returns true if the run goes on.
-func finish_fight(won: bool) -> bool:
+## Returns true if the run goes on. `health_left` is the player's health as the fight ended.
+func finish_fight(won: bool, health_left: int = -1) -> bool:
+	if won and health_left >= 0:
+		wounds = mini(WOUND_CAP, (wounds + max_health() - health_left) / 2)
 	if not won:
 		_save_best(fight)
 		return false
