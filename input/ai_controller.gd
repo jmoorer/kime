@@ -17,14 +17,19 @@ const PERSONALITIES := [
 	{},
 	{"idle": 20, "defend": 45, "dodge": 30, "walk": 160, "dash": 300, "back": 0, "guard": 20,
 		"circle": 30, "charge": 20, "light": 170, "smash": 160, "launcher": 150, "combo": 130,
-		"rush": 45},
+		"rush": 45, "save": 50},
 	{"idle": 160, "defend": 175, "punish": 1, "guard": 450, "back": 260, "dash": 30, "walk": 50,
-		"jump": 20, "light": 50, "launcher": 40, "throw": 40, "poke": 160, "charge": 200},
+		"jump": 20, "light": 50, "launcher": 40, "throw": 40, "poke": 160, "charge": 200, "save": 140},
 	{"dodge": 500, "circle": 450, "jump": 260, "back": 220, "dash": 160, "zone": 250, "guard": 30,
 		"light": 70, "walk": 40, "defend": 120, "sidestep": 90},
 	{"throw": 450, "smash": 300, "sweep": 220, "light": 60, "launcher": 60, "edge": 220,
 		"walk": 150, "tech_throw": 200},
 ]
+
+## From 2 segments up to the super's cost, the AI often holds its techniques back to save
+## for the super. Rolled once each time it reaches 2 segments, per difficulty.
+const SAVE_FROM := 200
+const SAVE := [30, 60, 70]
 
 ## Close-range ki attacks (Ember Palm) only fire inside this distance; farther they whiff.
 const CLOSE_KI_RANGE := 1500
@@ -44,6 +49,9 @@ var _plan: Array[int] = []
 var _seen_attack := -1
 var _combo_step := -1
 var _grab_rolled := false
+var _saving := false
+var _save_rolled := false
+var _last_out := 0
 
 
 func _roll(pct: int) -> bool:
@@ -94,6 +102,7 @@ func decide(state: GameState) -> InputFrame:
 	if state.phase != GameState.Phase.FIGHT:
 		_plan.clear()
 		_history.clear()
+		_last_out = 0
 		return InputFrame.new()
 	var me := state.fighters[fighter_index]
 	var opp := state.fighters[1 - fighter_index]
@@ -106,13 +115,31 @@ func decide(state: GameState) -> InputFrame:
 		_history.pop_front()
 	var seen: Dictionary = _history[0]
 	var dist := Sim._dist(me, opp)
+	var cost := Sim.super_cost(state, fighter_index)
+	if me.ki < SAVE_FROM or me.ki >= cost:
+		_save_rolled = false
+		_saving = false
+	elif not _save_rolled:
+		_save_rolled = true
+		_saving = _roll(_chance("save", SAVE[difficulty]))
 	if state.hitstop > 0 or state.freeze > 0:
-		return InputFrame.new(_guard_close_ki(state, _plan[0] if not _plan.is_empty() else 0, dist))
+		return _out(state, _plan[0] if not _plan.is_empty() else 0, dist)
 
 	_react(state, me, opp, seen, dist)
 	if _plan.is_empty():
 		_think(state, me, opp, seen, dist)
-	return InputFrame.new(_guard_close_ki(state, _plan.pop_front() if not _plan.is_empty() else 0, dist))
+	return _out(state, _plan.pop_front() if not _plan.is_empty() else 0, dist)
+
+
+func _out(state: GameState, buttons: int, dist: int) -> InputFrame:
+	buttons = _guard_close_ki(state, buttons, dist)
+	# saving for the super: a fresh technique press (not the super itself) is dropped, and the AI replans
+	var fresh := buttons & ~_last_out & (I.TECH_1 | I.TECH_2 | I.TECH_3)
+	if _saving and fresh != 0 and buttons & (I.TECH_1 | I.TECH_2) != I.TECH_1 | I.TECH_2:
+		_plan.clear()
+		buttons &= ~fresh
+	_last_out = buttons
+	return InputFrame.new(buttons)
 
 
 ## The key of a learned close-range ki attack (Ember Palm), or 0. Kit moves are left

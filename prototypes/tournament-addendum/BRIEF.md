@@ -121,3 +121,10 @@ Every kit stays within 45% to 55% on both bars. With 150 matches each, a gap und
 is noise, so the Goro drop (54% to 45%) is borderline. The clear change is supers: about half as many,
 and Ren almost never reaches 4 segments because the AI spends Ki on Palm Burst. Average match length
 did not move (112 s vs 113 s). The 18-match sample above was noise: the old bar alone gave 6 to 12 wins.
+
+AI saving: on reaching 2 segments the AI rolls once to save for the super (30%, 60%, 70% by
+difficulty; Aggressive half as often, Defensive 40% more). While saving it drops technique presses
+until the super is affordable, then supers as before. Rerun at Normal, Balanced, 150 matches per kit:
+Ren 48% (0.75 supers per match), Mei 52% (1.10), Goro 44% (1.21), Sora 55% (1.08), matches 112 s.
+Supers are back to the old bar's rate. Goro came out at 44% to 45% in both new-bar runs against 54%
+on the old bar, so the new bar may cost the Grappler a little; watch it in play before tuning.

@@ -580,6 +580,28 @@ func test_ki_bar_five_to_seven() -> bool:
 	return true
 
 
+## Between 2 segments and the super's cost the AI may save: techniques are held back, the super is not.
+func test_ai_saves_for_super() -> bool:
+	var s := _fight(2200)
+	var ai := AIController.new()
+	ai.fighter_index = 0
+	ai._saving = true
+	assert_eq(ai._out(s, I.TECH_2, 2200).buttons, 0, "saving drops a technique press")
+	assert_eq(ai._out(s, I.TECH_1 | I.TECH_2, 2200).buttons, I.TECH_1 | I.TECH_2, "but not the super")
+	ai._saving = false
+	ai._last_out = 0
+	assert_eq(ai._out(s, I.TECH_2, 2200).buttons, I.TECH_2, "not saving: it fires")
+	# the roll happens once on reaching 2 segments and ends at the super's cost
+	s.fighters[0].ki = 250
+	ai._save_rolled = false
+	ai.decide(s)
+	assert_eq(ai._save_rolled, true, "rolled at 2 segments")
+	s.fighters[0].ki = 400
+	ai.decide(s)
+	assert_eq(ai._saving or ai._save_rolled, false, "done saving at 4")
+	return true
+
+
 func test_weighted_gi() -> bool:
 	var id := Upgrades.LIST.map(func(u: Dictionary) -> String: return u.name).find("Weighted Gi")
 	assert_eq(Upgrades.LIST[id].rare, true, "weighted gi is rare")
