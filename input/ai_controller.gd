@@ -31,7 +31,7 @@ const PERSONALITIES := [
 const STYLES := [
 	{},
 	{},
-	## Goro, Wrestling: walks in, shoots the armored takedown (forward heavy), throws and grabs.
+	## Goro, Wrestling: walks in, shoots the double-leg takedown (forward heavy), throws and grabs.
 	{"walk": 220, "dash": 40, "zone": 40, "charge": 60, "circle": 40, "back": 20, "jump": 40,
 		"light": 80, "poke": 300, "smash": 260, "throw": 320, "tech_throw": 150, "dodge": 50},
 	## Sora, Boxing counter-puncher: keeps distance, slips and parries, then punishes with fast hands.

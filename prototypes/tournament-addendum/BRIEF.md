@@ -136,7 +136,7 @@ Each kit now fights in a real martial art, from Mixamo clips already downloaded:
 |---|---|---|---|---|
 | Ren | Karate | 64, 150, 1000, 100% | shared frame data; snap kick, reverse punch, thrust kick clips | tai chi to open stance |
 | Mei | Capoeira | 71, 150, 1000, 100% | shared frame data; bencao, chapa, martelo, meia lua, chapa giratoria clips | capoeira ginga |
-| Goro | Wrestling, Muay Thai clinch | 56, 130, 1100, 85% | slower elbows and knees, body kick, armored double-leg shoot (forward heavy) | boxing stance |
+| Goro | Wrestling, Muay Thai clinch | 56, 130, 1050, 90% | slower elbows and knees, body kick, double-leg shoot (forward heavy) | boxing stance |
 | Sora | Boxing | 68, 160, 950, 100% | fast jab, cross, hook, rear hook, uppercut launcher, tracking body hook | bouncing guard |
 
 - Kiai Shout plays the charge clip, Still Water an inward block, and its answer a twist-and-kick (Rockin' Shackle).
@@ -149,9 +149,10 @@ Each kit now fights in a real martial art, from Mixamo clips already downloaded:
   pivots, MMA idle, Hell Slammer A. Goro has no wrestling idle and wears the boxing stance.
 
 Kit round robin after the pass (Normal, Balanced, 150 matches per kit): Ren 38%, Mei 42%, Goro 79%,
-Sora 40%, matches 111 s. Goro beats every kit about 40 to 10 head to head. Balance was out of scope, so
-nothing is tuned yet. The likely causes stack: armor on the forward heavy, 1100 health, 85% knockback
-taken, and AI weights that make him shoot often.
+Sora 40%, matches 111 s. Goro beat every kit about 40 to 10 head to head. Toned down in three steps
+(150 matches per kit each): no armor on the shoot (Goro 65%), health 1050 and knockback taken 90% (60%),
+lights 34 and knee 38 damage (55%). Final: Ren 48%, Mei 47%, Goro 55%, Sora 49%, matches 114 s. All
+within noise of each other. Armor on the shoot was the main cause.
 
 Playtest: can you name each fighter's style from how it moves, before reading the move list? Does Goro's
-armored shoot feel strong or oppressive? Does Sora read as a counter-puncher at Normal and Hard?
+shoot feel strong or oppressive? Does Sora read as a counter-puncher at Normal and Hard?

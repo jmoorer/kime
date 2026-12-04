@@ -19,8 +19,8 @@ const ROUNDS_TO_WIN := 2
 ## Per-kit base stats, indexed by char_id: Ren (Karate), Mei (Capoeira), Goro (Wrestling), Sora (Boxing).
 const WALK_SPEED: Array[int] = [64, 71, 56, 68]
 const DASH_SPEED: Array[int] = [150, 150, 130, 160]
-const BASE_HEALTH: Array[int] = [1000, 1000, 1100, 950]
-const KB_TAKEN_PCT: Array[int] = [100, 100, 85, 100]
+const BASE_HEALTH: Array[int] = [1000, 1000, 1050, 950]
+const KB_TAKEN_PCT: Array[int] = [100, 100, 90, 100]
 const DASH_TICKS := 14
 const TAP_WINDOW := 13
 const GRAVITY := 7 ## mm per tick^2

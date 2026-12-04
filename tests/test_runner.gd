@@ -1104,7 +1104,7 @@ func test_every_kit_move_has_a_clip() -> bool:
 ## Fighting style pass: kits differ in health, knockback taken and normals.
 func test_kit_stats_and_style_normals() -> bool:
 	var s := _fight(1300, [2, 3])
-	assert_eq([s.fighters[0].health, s.fighters[1].health], [1100, 950], "Goro and Sora start at their kit health")
+	assert_eq([s.fighters[0].health, s.fighters[1].health], [1050, 950], "Goro and Sora start at their kit health")
 	s = _go(s, I.LIGHT, I.LIGHT)
 	assert_eq([Moves.get_move(s.fighters[0].move_id).name, Moves.get_move(s.fighters[1].move_id).name],
 		["gr_l1", "bx_l1"], "lights use the kit's own normals")
