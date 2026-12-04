@@ -148,5 +148,10 @@ Each kit now fights in a real martial art, from Mixamo clips already downloaded:
 - Not downloaded yet (Mixamo token expired): ginga steps, au, esquiva escapes, boxing idle, lead hooks,
   pivots, MMA idle, Hell Slammer A. Goro has no wrestling idle and wears the boxing stance.
 
+Kit round robin after the pass (Normal, Balanced, 150 matches per kit): Ren 38%, Mei 42%, Goro 79%,
+Sora 40%, matches 111 s. Goro beats every kit about 40 to 10 head to head. Balance was out of scope, so
+nothing is tuned yet. The likely causes stack: armor on the forward heavy, 1100 health, 85% knockback
+taken, and AI weights that make him shoot often.
+
 Playtest: can you name each fighter's style from how it moves, before reading the move list? Does Goro's
 armored shoot feel strong or oppressive? Does Sora read as a counter-puncher at Normal and Hard?
