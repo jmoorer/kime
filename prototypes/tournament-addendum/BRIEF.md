@@ -145,10 +145,15 @@ Each kit now fights in a real martial art, from Mixamo clips already downloaded:
 - Contact times come from a bone probe (the striking limb's furthest-forward frame). It reproduced the
   hand-tuned times of 8 existing clips within one frame. Pose sheets could not be eyeballed: a background
   Godot window stops redrawing on macOS.
-- Downloaded later on 2026-12-04: ginga forward, back and side, au, esquiva 1 and 2, macaco, boxing idle,
-  lead hook, lead uppercut, back hook, jab-cross combo, left pivot, MMA idle, Hell Slammer A, empty-stance
-  idle, double front snap kick. Only the MMA idle (Goro) and boxing idle (Sora) are baked and in use; the
-  rest are on disk for capoeira movement, dodges, Goro's throw and boxing pivots.
+- Downloaded later on 2026-12-04 and wired in:
+  - Mei: walks in with the ginga, dodges back with an esquiva, right with a macaco, left with a ginga
+    side step. Flicker plays the au cartwheel.
+  - Sora: boxing lead hook (l3), back hook (heavy), rear hook (forward heavy), lead uppercut (Low Tide),
+    cross (Riposte), punch combo (super), and a boxing pivot for the left dodge.
+  - Goro: Giant Swing plays the Hell Slammer pair (attacker and victim).
+  - Ren: the launcher is a double front snap kick.
+  - Timings come from the same bone probe. The slam window (4.5 to 5.7 s of a 7.6 s clip) was picked
+    from the victim's head height and is the least certain.
 
 Kit round robin after the pass (Normal, Balanced, 150 matches per kit): Ren 38%, Mei 42%, Goro 79%,
 Sora 40%, matches 111 s. Goro beat every kit about 40 to 10 head to head. Toned down in three steps

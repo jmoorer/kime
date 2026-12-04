@@ -28,8 +28,12 @@ const CLIPS := {
 	"idle_karate": "c9c63c12", "snap_kick": "c9c61f91", "thrust_kick": "c9c63f53",
 	"idle_capo": "c9c6f2d7", "bencao": "c9cba193", "chapa": "c9cba31a", "chapa_gira": "c9cba4b1",
 	"martelo": "c9cbb918", "meia_lua_c": "c9cbc42a", "meia_lua_f": "c9cbc81c",
-	"elbow": "c9c71ff7", "hook_head": "c9cb1308", "right_hook": "c9c9b7c5",
+	"elbow": "c9c71ff7",
 	"shackle": "c9c7a3e0", "inward_block": "c9c7f41f", "idle_mma": "c9cd050b", "idle_box": "c9c70517",
+	"ginga_f": "c9cbadb8", "ginga_b": "c9cbac50", "ginga_s": "c9cbaf32", "au": "c9cb9ec4",
+	"esquiva_1": "c9cbde6b", "esquiva_2": "c9cbdfd3", "macaco": "c9cbb628", "hook_lead": "c9c717c6",
+	"upper_lead": "c9c71880", "hook_back": "c9c70b4b", "pivot_l": "c9cb0b78", "slammer": "c9c7a9d4",
+	"slammed": "c9c7f035", "snap_double": "c9c62472",
 }
 
 

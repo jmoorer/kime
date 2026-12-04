@@ -1095,9 +1095,28 @@ func test_every_kit_move_has_a_clip() -> bool:
 			var move := Moves.normal(c, slot)
 			if move.begins_with("throw_"):
 				assert_eq(AnimMap.THROWS.has(move), true, "kit %d %s has a throw clip" % [c, slot])
+				for who: String in ["attacker", "victim"]:
+					assert_eq(lib.has_animation(AnimMap.THROWS.get(move, {}).get(who, ["?"])[0]), true,
+						"kit %d %s %s clip" % [c, slot, who])
 				continue
 			var e: Array = AnimMap.clip_for(move, c) if AnimMap.MOVES.has(move) else []
 			assert_eq(e.size() >= 4 and lib.has_animation(e[0]), true, "kit %d %s (%s) has a clip" % [c, slot, move])
+	return true
+
+
+## Style dodges and Mei's ginga walk play real clips.
+func test_style_dodges_and_walk() -> bool:
+	var lib: AnimationLibrary = load("res://assets/baked/anims.res")
+	for c: int in AnimMap.DODGES:
+		for dir: String in AnimMap.DODGES[c]:
+			assert_eq(lib.has_animation(AnimMap.DODGES[c][dir][0]), true, "kit %d %s dodge" % [c, dir])
+	var s := _fight(3000, [1, 0])
+	s = _go(s, I.FORWARD, 0, 10)
+	assert_eq(AnimMap.pose(s, 0, 0.0).clip, "ginga_f", "Mei walks in with the ginga")
+	s = _fight(3000, [3, 0])
+	s = _go(s, I.BLOCK, 0, 2)
+	s = _go(s, I.BLOCK | I.LEFT, 0, 3)
+	assert_eq(AnimMap.pose(s, 0, 0.0).clip, "pivot_l", "Sora pivots out to the left")
 	return true
 
 

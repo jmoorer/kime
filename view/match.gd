@@ -52,8 +52,9 @@ const LIMBS := {
 	"bencao": ["RightFoot", "RightLeg"], "chapa": ["RightFoot", "RightLeg"],
 	"chapa_gira": ["RightFoot", "RightLeg"], "martelo": ["LeftFoot", "LeftLeg"],
 	"meia_lua_c": ["RightFoot", "RightLeg"], "meia_lua_f": ["LeftFoot", "LeftLeg"],
-	"elbow": ["RightForeArm", "RightArm"], "hook_head": ["LeftHand", "LeftForeArm"],
-	"right_hook": ["RightHand", "RightForeArm"], "shackle": ["LeftFoot", "LeftLeg"],
+	"elbow": ["RightForeArm", "RightArm"], "shackle": ["LeftFoot", "LeftLeg"],
+	"hook_lead": ["LeftHand", "LeftForeArm"], "hook_back": ["RightHand", "RightForeArm"],
+	"upper_lead": ["LeftHand", "LeftForeArm"], "snap_double": ["RightFoot", "RightLeg"],
 }
 
 var config := {"chars": [0, 1], "difficulty": 1, "seed": 1, "demo": false}

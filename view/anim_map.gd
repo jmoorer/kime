@@ -16,8 +16,8 @@ const MOVES := {
 		["uppercut", 0.12, 0.47, 1.1]],
 	"heavy": [["roundhouse", 0.4, 1.0, 1.75], ["meia_lua_c", 0.6, 1.2, 1.55]],
 	"heavy_f": [["spin_kick", 0.95, 1.87, 2.8], ["chapa_gira", 0.9, 1.82, 2.25], null,
-		["right_hook", 0.05, 0.32, 0.95]],
-	"launcher": [["uppercut", 0.12, 0.47, 1.1], ["meia_lua_f", 0.45, 0.92, 1.6]],
+		["hook_r", 0.1, 0.4, 0.9]],
+	"launcher": [["snap_double", 0.5, 0.87, 1.3], ["meia_lua_f", 0.45, 0.92, 1.6]],
 	"sweep": [["sweep", 0.3, 0.87, 1.8], ["sweep", 0.3, 0.87, 1.8]],
 	"air1": [["flying_kick", 0.12, 0.43, 0.8], ["knee", 0.5, 0.9, 1.35]],
 	"air2": [["knee", 0.5, 0.9, 1.35], ["flying_kick", 0.12, 0.43, 0.8]],
@@ -27,7 +27,7 @@ const MOVES := {
 	"ren_burst": [["fireball", 0.9, 2.23, 3.0], null],
 	"ren_fang": [["rising", 2.5, 2.93, 3.85, 3.4], null],
 	"ren_super": [["combo", 0.15, 0.55, 2.95, 2.4], null],
-	"mei_flicker": [null, ["dodge_r", 0.1, 0.5, 1.0]],
+	"mei_flicker": [null, ["au", 0.9, 1.6, 2.6]],
 	"mei_rush": [null, ["butterfly", 1.25, 1.9, 3.1, 2.7]],
 	"mei_dive": [null, ["flying_kick", 0.05, 0.43, 0.8, 0.47]],
 	"mei_super": [null, ["knee_combo", 0.55, 1.07, 4.6, 3.9]],
@@ -37,9 +37,9 @@ const MOVES := {
 	"gr_super": [["combo", 0.15, 0.55, 2.95, 2.4]],
 	"ct_stance": [["inward_block", 0.2, 0.55, 1.2, 0.95]],
 	"ct_answer": [["shackle", 2.0, 2.48, 3.1]],
-	"ct_riposte": [["armada", 0.35, 1.27, 1.6]],
-	"ct_tide": [["low_kick", 0.2, 0.6, 1.1]],
-	"ct_super": [["butterfly", 1.25, 1.9, 3.1, 2.7]],
+	"ct_riposte": [["cross", 0.75, 1.13, 1.6]],
+	"ct_tide": [["upper_lead", 0.5, 0.7, 1.2]],
+	"ct_super": [["combo", 0.15, 0.55, 2.95, 2.4]],
 	"gr_kiai": [["charge", 0.2, 0.9, 1.6]],
 	"pool_flash": [["fireball", 1.3, 2.23, 3.0]],
 	"pool_bait": [["dodge_r", 0.1, 0.5, 1.0]],
@@ -54,10 +54,17 @@ const MOVES := {
 	"gr_heavy_f": [["takedown", 0.15, 0.6, 1.1]],
 	"bx_l1": [["jab", 0.3, 0.57, 0.95]],
 	"bx_l2": [["cross", 0.75, 1.13, 1.6]],
-	"bx_l3": [["hook_head", 0.2, 0.5, 0.9]],
-	"bx_heavy": [["hook_r", 0.1, 0.4, 0.9]],
+	"bx_l3": [["hook_lead", 0.2, 0.48, 0.85]],
+	"bx_heavy": [["hook_back", 0.45, 0.7, 1.2]],
 	"bx_launcher": [["box_upper", 0.3, 0.7, 1.4]],
 	"bx_sweep": [["hook_body", 0.62, 1.0, 1.55]],
+}
+
+## Dodges that a style plays its own way: char_id -> {direction: [clip, start, speed]}.
+## Mei slips like a capoeirista (esquiva, macaco, ginga), Sora pivots like a boxer.
+const DODGES := {
+	1: {"back": ["esquiva_2", 0.4, 3.2], "right": ["macaco", 0.9, 3.8], "left": ["ginga_s", 0.3, 2.8]},
+	3: {"left": ["pivot_l", 0.0, 3.0]},
 }
 
 ## Each kit's stance, by char_id: Karate, Capoeira, Wrestling, Boxing.
@@ -71,7 +78,7 @@ const THROWS := {
 	"throw_fwd": {"attacker": ["mma_kick", 0.2, 0.67, 1.3], "victim": ["hit_body", 0.0, 0.45]},
 	"throw_left": {"attacker": ["spin_kick", 0.95, 1.9, 2.8], "victim": ["hit_body", 0.0, 0.45]},
 	"throw_right": {"attacker": ["roundhouse", 0.4, 1.05, 1.75], "victim": ["hit_body", 0.0, 0.45]},
-	"throw_giant": {"attacker": ["throw", 1.9, 2.95, 3.6], "victim": ["thrown", 1.9, 2.95]},
+	"throw_giant": {"attacker": ["slammer", 4.5, 5.7, 6.3], "victim": ["slammed", 4.5, 5.9]},
 }
 
 
@@ -96,6 +103,8 @@ static func pose(s: GameState, i: int, clock: float) -> Dictionary:
 	match f.action:
 		A.IDLE:
 			if f.walk_x > 0:
+				if f.char_id == 1: ## Mei steps in with the capoeira ginga
+					return _loop("ginga_f", clock)
 				return _loop("walk_f", clock * 1.5)
 			if f.walk_x < 0:
 				return _loop("walk_b", clock * 1.4)
@@ -126,6 +135,11 @@ static func pose(s: GameState, i: int, clock: float) -> Dictionary:
 		A.AIRDASH:
 			return _p("flying_kick", 0.2, 0.06)
 		A.DODGE:
+			var dir := "back" if f.dodge_dir & I.BACK != 0 else "fwd" if f.dodge_dir & I.FORWARD != 0 \
+				else "right" if f.dodge_dir & I.RIGHT != 0 else "left"
+			var own: Array = DODGES.get(f.char_id, {}).get(dir, [])
+			if not own.is_empty():
+				return _p(own[0], own[1] + t * own[2], 0.05)
 			if f.dodge_dir & I.BACK != 0:
 				return _p("dash_b", 0.15 + t * 3.2, 0.05)
 			if f.dodge_dir & I.FORWARD != 0:
