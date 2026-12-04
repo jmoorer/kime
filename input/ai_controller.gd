@@ -26,6 +26,20 @@ const PERSONALITIES := [
 		"walk": 150, "tech_throw": 200},
 ]
 
+## Fighting styles: per-kit percent multipliers, layered on the personality the same way.
+## Ren (Karate) and Mei (Capoeira) have none, so Versus AI plays them as before.
+const STYLES := [
+	{},
+	{},
+	## Goro, Wrestling: walks in, shoots the armored takedown (forward heavy), throws and grabs.
+	{"walk": 220, "dash": 40, "zone": 40, "charge": 60, "circle": 40, "back": 20, "jump": 40,
+		"light": 80, "poke": 300, "smash": 260, "throw": 320, "tech_throw": 150, "dodge": 50},
+	## Sora, Boxing counter-puncher: keeps distance, slips and parries, then punishes with fast hands.
+	{"defend": 140, "parry": 150, "punish": 1, "dodge": 250, "sidestep": 14, "guard": 160,
+		"back": 170, "circle": 200, "dash": 60, "jump": 40, "light": 140, "smash": 50, "throw": 60,
+		"sweep": 150},
+]
+
 ## From 2 segments up to the super's cost, the AI often holds its techniques back to save
 ## for the super. Rolled once each time it reaches 2 segments, per difficulty.
 const SAVE_FROM := 200
@@ -42,6 +56,7 @@ const I := preload("res://sim/input_frame.gd")
 
 var difficulty: Difficulty = Difficulty.NORMAL
 var personality := 0 ## index into PERSONALITIES
+var _kit := 0 ## the fighter's char_id, for STYLES
 var fighter_index: int = 1
 var rng := 977
 var _history: Array[Dictionary] = []
@@ -61,12 +76,12 @@ func _roll(pct: int) -> bool:
 
 ## A percent chance or weight scaled by the personality.
 func _pct(key: String, base: int) -> int:
-	return base * PERSONALITIES[personality].get(key, 100) / 100
+	return base * PERSONALITIES[personality].get(key, 100) / 100 * STYLES[_kit].get(key, 100) / 100
 
 
 ## A weight only some personalities have (0 for the rest), so BALANCED is unchanged.
 func _bonus(key: String) -> int:
-	return PERSONALITIES[personality].get(key, 0)
+	return PERSONALITIES[personality].get(key, 0) + STYLES[_kit].get(key, 0)
 
 
 ## A personality-scaled chance, capped so no rival always defends or always idles.
@@ -106,6 +121,7 @@ func decide(state: GameState) -> InputFrame:
 		return InputFrame.new()
 	var me := state.fighters[fighter_index]
 	var opp := state.fighters[1 - fighter_index]
+	_kit = me.char_id
 	var attack_key := -1
 	if opp.action == A.ATTACK:
 		attack_key = state.tick - opp.action_tick
@@ -211,7 +227,7 @@ func _react(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 			if _roll(_chance("defend", DEFEND[difficulty])):
 				_plan.clear()
 				_combo_step = -1
-				if me.char_id == 3 and not m.super and me.ki >= 100 and _roll(45):
+				if me.char_id == 3 and not m.super and me.ki >= 100 and _roll(_chance("parry", 45)):
 					_press(I.TECH_1, 30) ## Sora's parry stance
 				elif not m.super and _roll(_chance("dodge", [4, 14, 32][difficulty])):
 					_press(I.BLOCK | (I.LEFT if _roll(50) else I.RIGHT), 6)
@@ -219,7 +235,7 @@ func _react(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 					_hold(I.BLOCK, 100)
 				else:
 					_hold(I.BLOCK, 16 + m.active + (24 if m.hits > 1 else 0))
-					if difficulty == Difficulty.HARD or PERSONALITIES[personality].has("punish"):
+					if difficulty == Difficulty.HARD or _bonus("punish") > 0:
 						_press(I.LIGHT, 8)
 	for k in GameState.MAX_PROJECTILES:
 		var at := k * GameState.PROJECTILE_STRIDE
