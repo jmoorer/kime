@@ -151,7 +151,44 @@ const TABLE := [
 	{"name": "pool_palm", "tech": true, "cost": 100, "startup": 9, "active": 3, "recovery": 20,
 		"damage": 80, "hitstun": 30, "blockstun": 14, "hitstop": 9, "kb": 210, "knockdown": 90,
 		"reach": 800, "r": 480, "juggle": 3, "ki_attack": true},
+	# Style normals (fighting style pass). Chains name slots ("l2"), which Moves.normal maps per kit.
+	# Goro, Wrestling with Muay Thai clinch strikes: slower, heavier, short elbows and knees.
+	{"name": "gr_l1", "damage": 38, "startup": 8, "recovery": 12, "lunge": 30, "reach": 850,
+		"chain_light": "l2", "chain_heavy": true},
+	{"name": "gr_l2", "damage": 38, "startup": 8, "recovery": 12, "lunge": 35, "reach": 850,
+		"chain_light": "l3", "chain_heavy": true},
+	{"name": "gr_l3", "damage": 42, "startup": 10, "recovery": 16, "lunge": 45, "reach": 850,
+		"chain_light": "l4", "chain_heavy": true, "hitstun": 24, "hitstop": 6, "kb": 85},
+	{"name": "gr_heavy", "startup": 16, "active": 4, "recovery": 22, "damage": 82, "hitstun": 26,
+		"blockstun": 14, "hitstop": 8, "kb": 130, "heavy": true, "ki": 15, "lunge": 40, "juggle": 3,
+		"reach": 1100},
+	{"name": "gr_heavy_f", "startup": 20, "active": 6, "recovery": 26, "damage": 90, "hitstun": 30,
+		"blockstun": 14, "hitstop": 10, "kb": 320, "knockdown": 120, "heavy": true, "ki": 15,
+		"lunge": 95, "juggle": 4, "reach": 1250, "y": 900, "armor": 1},
+	# Sora, Boxing counter-puncher: fast hands, short recovery, less damage per hit, no kicks.
+	{"name": "bx_l1", "damage": 26, "startup": 5, "recovery": 8, "lunge": 40, "chain_light": "l2",
+		"chain_heavy": true},
+	{"name": "bx_l2", "damage": 28, "startup": 5, "recovery": 9, "lunge": 40, "chain_light": "l3",
+		"chain_heavy": true},
+	{"name": "bx_l3", "damage": 30, "startup": 7, "recovery": 12, "lunge": 45, "chain_light": "l4",
+		"chain_heavy": true, "hitstun": 22, "hitstop": 5, "kb": 75},
+	{"name": "bx_heavy", "startup": 12, "active": 4, "recovery": 16, "damage": 62, "hitstun": 24,
+		"blockstun": 12, "hitstop": 7, "kb": 100, "heavy": true, "ki": 15, "lunge": 45, "juggle": 3,
+		"reach": 1050},
+	{"name": "bx_launcher", "startup": 10, "active": 4, "recovery": 20, "damage": 46, "hitstun": 40,
+		"blockstun": 12, "hitstop": 8, "kb": 12, "launch": 150, "heavy": true, "ki": 15,
+		"juggle": 2, "launcher": true, "lunge": 35, "reach": 950, "r": 450},
+	{"name": "bx_sweep", "startup": 14, "active": 5, "recovery": 18, "damage": 55, "hitstun": 26,
+		"blockstun": 12, "hitstop": 7, "kb": 90, "heavy": true, "ki": 15, "track": true, "juggle": 3,
+		"reach": 1050, "y": 1050, "r": 520, "lunge": 30},
 ]
+
+## Per-kit normal overrides: char_id -> {slot: move}. Kits not listed use the shared normals.
+const NORMALS := {
+	2: {"l1": "gr_l1", "l2": "gr_l2", "l3": "gr_l3", "heavy": "gr_heavy", "heavy_f": "gr_heavy_f"},
+	3: {"l1": "bx_l1", "l2": "bx_l2", "l3": "bx_l3", "heavy": "bx_heavy", "launcher": "bx_launcher",
+		"sweep": "bx_sweep"},
+}
 
 ## Q, R, F, super per fighter.
 const TECHS := [
@@ -188,6 +225,11 @@ static func _build_ids() -> Dictionary:
 	for i in TABLE.size():
 		out[TABLE[i].name] = i
 	return out
+
+
+## The move a kit plays for a normal slot (or any other move name, unchanged).
+static func normal(char_id: int, slot: String) -> String:
+	return NORMALS.get(char_id, {}).get(slot, slot)
 
 
 static func get_move(id: int) -> Dictionary:

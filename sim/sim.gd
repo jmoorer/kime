@@ -16,8 +16,11 @@ const ROUND_END_TICKS := 220
 const ROUND_TIME := 99 * 60
 const ROUNDS_TO_WIN := 2
 
+## Per-kit base stats, indexed by char_id: Ren (Karate), Mei (Capoeira), Goro (Wrestling), Sora (Boxing).
 const WALK_SPEED: Array[int] = [64, 71, 56, 68]
-const DASH_SPEED := 150
+const DASH_SPEED: Array[int] = [150, 150, 130, 160]
+const BASE_HEALTH: Array[int] = [1000, 1000, 1100, 950]
+const KB_TAKEN_PCT: Array[int] = [100, 100, 85, 100]
 const DASH_TICKS := 14
 const TAP_WINDOW := 13
 const GRAVITY := 7 ## mm per tick^2
@@ -98,7 +101,7 @@ static func reset_fighter(s: GameState, i: int) -> void:
 			f.set(field, fresh.get(field))
 	f.pos_x = -START_X if i == 0 else START_X
 	f.face_x = 1000 if i == 0 else -1000
-	f.health = FighterState.MAX_HEALTH + s.mods[i].max_health_bonus
+	f.health = max_health(s, i)
 	f.ki = mini(max_ki(s, i), maxi(f.ki, s.mods[i].start_round_ki))
 
 
@@ -124,7 +127,13 @@ static func super_cost(s: GameState, i: int) -> int:
 
 
 static func max_health(s: GameState, i: int) -> int:
-	return FighterState.MAX_HEALTH + s.mods[i].max_health_bonus
+	return BASE_HEALTH[s.fighters[i].char_id] + s.mods[i].max_health_bonus
+
+
+## Knockback fighter i's move deals to the rival: upgrades on both sides, then the rival's kit.
+static func _knockback(s: GameState, i: int, m: Dictionary) -> int:
+	return m.kb * s.mods[i].knockback_dealt_pct / 100 * s.mods[1 - i].knockback_taken_pct / 100 \
+		* KB_TAKEN_PCT[s.fighters[1 - i].char_id] / 100
 
 
 static func _hook(s: GameState, i: int, hook: Callable) -> void:
@@ -243,7 +252,7 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 				_enter(f, A.DASH)
 				f.dodge_dir = double_tap
 				var d := _axis(double_tap)
-				var speed := DASH_SPEED * mods.dash_pct / 100 * _move_pct(s, i) / 100
+				var speed := DASH_SPEED[f.char_id] * mods.dash_pct / 100 * _move_pct(s, i) / 100
 				_set_vel(f, d.x * speed, d.y * speed)
 				s.events.append({"type": &"dash", "who": i})
 			else:
@@ -455,6 +464,7 @@ static func _start_move(s: GameState, i: int, move_name: String) -> void:
 	f.connected = 0
 	f.charge_held = 0
 	f.perfect = 0
+	move_name = Moves.normal(f.char_id, move_name)
 	f.move_id = Moves.id_of(move_name)
 	if move_name.begins_with("throw_"):
 		var grab := Moves.get_move(f.move_id)
@@ -669,7 +679,7 @@ static func _control_throw(s: GameState, i: int) -> void:
 		_enter(opp, A.LAUNCHED)
 		opp.stun = 30
 		opp.react = 2
-		var kb: int = m.kb * s.mods[i].knockback_dealt_pct / 100 * s.mods[1 - i].knockback_taken_pct / 100
+		var kb := _knockback(s, i, m)
 		var toss: Array = m.toss
 		opp.vel_x = (f.face_x * toss[0] - f.face_z * toss[1]) * kb / 1000000
 		opp.vel_z = (f.face_z * toss[0] + f.face_x * toss[1]) * kb / 1000000
@@ -926,7 +936,7 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 	var base: int = (m.damage + bonus_damage) * amods.damage_pct / 100
 	if m.heavy:
 		base = base * amods.heavy_damage_pct / 100
-	var kb: int = m.kb * amods.knockback_dealt_pct / 100 * dmods.knockback_taken_pct / 100
+	var kb := _knockback(s, i, m)
 	var airborne := def.airborne() or def.action == A.LAUNCHED
 	var front := def.face_x * dir_x + def.face_z * dir_z <= 0
 

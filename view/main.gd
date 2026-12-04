@@ -377,7 +377,7 @@ func _after_run_fight(won: bool) -> void:
 ## Attrition (addendum experiment): one preparation action between fights.
 func _show_prep() -> void:
 	var box := _new_page("BETWEEN BOUTS", 0.78)
-	var full := FighterState.MAX_HEALTH + Upgrades.build(_run.taken).max_health_bonus
+	var full := Sim.BASE_HEALTH[_run.fighter] + Upgrades.build(_run.taken).max_health_bonus
 	_text(box, "Wounds %d  ·  next fight at %d of %d health" % [_run.wounds, _run.max_health(), full], 26)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 20)

@@ -208,7 +208,7 @@ func learn(move: String, slot: int) -> bool:
 
 ## Max health the player starts the next fight with.
 func max_health() -> int:
-	return FighterState.MAX_HEALTH + Upgrades.build(taken).max_health_bonus - wounds
+	return Sim.BASE_HEALTH[fighter] + Upgrades.build(taken).max_health_bonus - wounds
 
 
 func prep(action: String) -> void:

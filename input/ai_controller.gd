@@ -244,15 +244,14 @@ func _follow_up(me: FighterState, opp: FighterState) -> void:
 	if not _roll(_pct("combo", COMBO[difficulty])):
 		return
 	_plan.clear()
-	var name: String = m.name
 	if m.launcher:
 		_hold(I.JUMP, 22)
 		_press(I.LIGHT, 11)
 		_press(I.LIGHT, 11)
 		_press(I.BACK | I.HEAVY if _roll(50) else I.HEAVY, 8)
-	elif m.chain_light != "" and name != "l3":
+	elif m.chain_light != "" and m.chain_light != "l4": ## l3 of any kit chains into l4
 		_press(I.LIGHT, 8)
-	elif name == "l3":
+	elif m.chain_light == "l4":
 		if me.ki >= 200 and _roll(35):
 			_press(I.TECH_2, 6)
 		else:

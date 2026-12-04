@@ -224,9 +224,9 @@ func test_every_tech_and_super() -> bool:
 			assert_eq(s.fighters[0].ki < 500, true, label + " spends ki")
 			assert_eq(s.fighters[0].action, A.IDLE, label + " recovers")
 			if buttons != I.TECH_1:
-				assert_eq(s.fighters[1].health < 1000, true, label + " damages")
+				assert_eq(s.fighters[1].health < Sim.max_health(s, 1), true, label + " damages")
 			if buttons == I.TECH_1 | I.TECH_2:
-				assert_eq(1000 - s.fighters[1].health > 300, true, label + " super hurts: %d" % s.fighters[1].health)
+				assert_eq(Sim.max_health(s, 1) - s.fighters[1].health > 300, true, label + " super hurts: %d" % s.fighters[1].health)
 	return true
 
 
@@ -237,7 +237,7 @@ func test_counter_stance_and_armor() -> bool:
 	s = _go(s, 0, I.TECH_1, 1)
 	s = _go(s, I.HEAVY, 0, 1)
 	s = _go(s, 0, 0, 60)
-	assert_eq(s.fighters[1].health, 1000, "parry takes no damage")
+	assert_eq(s.fighters[1].health, Sim.max_health(s, 1), "parry takes no damage")
 	assert_eq(s.fighters[0].health < 1000, true, "parry answers: %d" % s.fighters[0].health)
 	# Goro's Iron Body keeps going through a light
 	s = _fight(2000, [2, 0])
@@ -246,7 +246,7 @@ func test_counter_stance_and_armor() -> bool:
 	s = _go(s, 0, 0, 8)
 	s = _go(s, 0, I.LIGHT, 1)
 	s = _go(s, 0, 0, 40)
-	assert_eq(s.fighters[0].health < 1000 and s.fighters[1].health < 1000, true,
+	assert_eq(s.fighters[0].health < Sim.max_health(s, 0) and s.fighters[1].health < 1000, true,
 		"armor trades: %d %d" % [s.fighters[0].health, s.fighters[1].health])
 	return true
 
@@ -286,7 +286,7 @@ func test_learned_techniques_and_ki_tricks() -> bool:
 	s = _go(s, 0, I.TECH_1)
 	s = _go(s, 0, 0, 90)
 	assert_eq(_events.has(&"parry"), true, "stance catches the shot")
-	assert_eq(s.fighters[1].health, 1000, "reflector unhurt")
+	assert_eq(s.fighters[1].health, Sim.max_health(s, 1), "reflector unhurt")
 	assert_eq(s.fighters[0].health < 1000, true, "shooter eats own shot: %d" % s.fighters[0].health)
 	# Flash ignores block
 	m = FighterModifiers.new()
@@ -1081,6 +1081,50 @@ func test_every_throw_has_animation() -> bool:
 		assert_eq(AnimMap.THROWS.has(n), true, n)
 		for who: String in ["attacker", "victim"]:
 			assert_eq(lib.has_animation(AnimMap.THROWS.get(n, {}).get(who, ["?"])[0]), true, n + " " + who)
+	return true
+
+
+## Fighting style pass: every kit's normals, idle and techniques reach a baked clip.
+func test_every_kit_move_has_a_clip() -> bool:
+	var lib: AnimationLibrary = load("res://assets/baked/anims.res")
+	for c in Moves.TECHS.size():
+		assert_eq(lib.has_animation(AnimMap.IDLES[c]), true, "kit %d idle" % c)
+		var slots: Array = ["l1", "l2", "l3", "l4", "heavy", "heavy_f", "launcher", "sweep", "air1", "air2",
+			"air_heavy", "spike"] + Moves.TECHS[c]
+		for slot: String in slots:
+			var move := Moves.normal(c, slot)
+			if move.begins_with("throw_"):
+				assert_eq(AnimMap.THROWS.has(move), true, "kit %d %s has a throw clip" % [c, slot])
+				continue
+			var e: Array = AnimMap.clip_for(move, c) if AnimMap.MOVES.has(move) else []
+			assert_eq(e.size() >= 4 and lib.has_animation(e[0]), true, "kit %d %s (%s) has a clip" % [c, slot, move])
+	return true
+
+
+## Fighting style pass: kits differ in health, knockback taken and normals.
+func test_kit_stats_and_style_normals() -> bool:
+	var s := _fight(1300, [2, 3])
+	assert_eq([s.fighters[0].health, s.fighters[1].health], [1100, 950], "Goro and Sora start at their kit health")
+	s = _go(s, I.LIGHT, I.LIGHT)
+	assert_eq([Moves.get_move(s.fighters[0].move_id).name, Moves.get_move(s.fighters[1].move_id).name],
+		["gr_l1", "bx_l1"], "lights use the kit's own normals")
+	s = _fight(1300, [0, 1])
+	s = _go(s, I.LIGHT)
+	assert_eq(Moves.get_move(s.fighters[0].move_id).name, "l1", "Ren keeps the shared normals")
+	# the same heavy pushes Goro less than Ren
+	var pushed := []
+	for target: int in [0, 2]:
+		s = _fight(1300, [0, target])
+		s = _go(s, I.HEAVY | I.FORWARD, 0, 1)
+		s = _go(s, 0, 0, 40)
+		pushed.append(s.fighters[1].pos_x)
+	assert_eq(pushed[1] < pushed[0], true, "Goro takes less knockback: %s" % [pushed])
+	# Sora's light string chains through her own rows
+	s = _fight(1000, [3, 0])
+	for k in 3:
+		s = _go(s, I.LIGHT, 0, 1)
+		s = _go(s, 0, 0, 7)
+	assert_eq(Moves.get_move(s.fighters[0].move_id).name, "bx_l3", "Sora's string reaches her l3")
 	return true
 
 

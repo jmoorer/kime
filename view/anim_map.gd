@@ -8,13 +8,16 @@ const I := preload("res://sim/input_frame.gd")
 
 ## [clip, start, contact, end, contact_end?] in clip seconds. One entry per fighter.
 const MOVES := {
-	"l1": [["jab", 0.3, 0.57, 0.95], ["hook_r", 0.08, 0.4, 0.85]],
-	"l2": [["cross", 0.75, 1.13, 1.6], ["jab", 0.3, 0.57, 0.95]],
-	"l3": [["hook_body", 0.62, 1.0, 1.55], ["low_kick", 0.2, 0.6, 1.1]],
-	"l4": [["mma_kick", 0.2, 0.67, 1.3], ["armada", 0.55, 1.27, 1.6]],
-	"heavy": [["roundhouse", 0.4, 1.0, 1.75], ["mma_kick", 0.1, 0.67, 1.4]],
-	"heavy_f": [["spin_kick", 0.95, 1.87, 2.8], ["armada", 0.35, 1.27, 1.6]],
-	"launcher": [["uppercut", 0.12, 0.47, 1.1], ["box_upper", 0.3, 0.7, 1.4]],
+	# Ren is Karate, Mei Capoeira, Sora Boxing (index 3). Goro's own normals are the gr_ rows below.
+	"l1": [["jab", 0.3, 0.57, 0.95], ["bencao", 0.15, 0.65, 1.15]],
+	"l2": [["snap_kick", 0.7, 1.1, 1.45], ["chapa", 0.15, 0.6, 1.1]],
+	"l3": [["cross", 0.75, 1.13, 1.6], ["martelo", 0.45, 0.88, 1.4]],
+	"l4": [["thrust_kick", 0.55, 1.0, 1.4], ["armada", 0.55, 1.27, 1.6], null,
+		["uppercut", 0.12, 0.47, 1.1]],
+	"heavy": [["roundhouse", 0.4, 1.0, 1.75], ["meia_lua_c", 0.6, 1.2, 1.55]],
+	"heavy_f": [["spin_kick", 0.95, 1.87, 2.8], ["chapa_gira", 0.9, 1.82, 2.25], null,
+		["right_hook", 0.05, 0.32, 0.95]],
+	"launcher": [["uppercut", 0.12, 0.47, 1.1], ["meia_lua_f", 0.45, 0.92, 1.6]],
 	"sweep": [["sweep", 0.3, 0.87, 1.8], ["sweep", 0.3, 0.87, 1.8]],
 	"air1": [["flying_kick", 0.12, 0.43, 0.8], ["knee", 0.5, 0.9, 1.35]],
 	"air2": [["knee", 0.5, 0.9, 1.35], ["flying_kick", 0.12, 0.43, 0.8]],
@@ -32,18 +35,33 @@ const MOVES := {
 	"gr_iron": [["hook_body", 0.62, 1.0, 1.55]],
 	"gr_stomp": [["knee", 0.5, 0.9, 1.35]],
 	"gr_super": [["combo", 0.15, 0.55, 2.95, 2.4]],
-	"ct_stance": [["block", 0.4, 1.0, 1.2, 1.1]],
-	"ct_answer": [["spin_kick", 0.95, 1.87, 2.8]],
+	"ct_stance": [["inward_block", 0.2, 0.55, 1.2, 0.95]],
+	"ct_answer": [["shackle", 2.0, 2.48, 3.1]],
 	"ct_riposte": [["armada", 0.35, 1.27, 1.6]],
 	"ct_tide": [["low_kick", 0.2, 0.6, 1.1]],
 	"ct_super": [["butterfly", 1.25, 1.9, 3.1, 2.7]],
-	"gr_kiai": [["fireball", 1.3, 2.23, 3.0]],
+	"gr_kiai": [["charge", 0.2, 0.9, 1.6]],
 	"pool_flash": [["fireball", 1.3, 2.23, 3.0]],
 	"pool_bait": [["dodge_r", 0.1, 0.5, 1.0]],
 	"pool_bait_hit": [["roundhouse", 0.4, 1.0, 1.75]],
 	"pool_shot": [["jab", 0.3, 0.57, 0.95]],
 	"pool_palm": [["cross", 0.75, 1.13, 1.6]],
+	# style normals: Goro (Wrestling with Muay Thai clinch) and Sora (Boxing)
+	"gr_l1": [["elbow", 0.35, 0.65, 1.1]],
+	"gr_l2": [["hook_body", 0.62, 1.0, 1.55]],
+	"gr_l3": [["knee", 0.5, 0.9, 1.35]],
+	"gr_heavy": [["mma_kick", 0.2, 0.67, 1.3]],
+	"gr_heavy_f": [["takedown", 0.15, 0.6, 1.1]],
+	"bx_l1": [["jab", 0.3, 0.57, 0.95]],
+	"bx_l2": [["cross", 0.75, 1.13, 1.6]],
+	"bx_l3": [["hook_head", 0.2, 0.5, 0.9]],
+	"bx_heavy": [["hook_r", 0.1, 0.4, 0.9]],
+	"bx_launcher": [["box_upper", 0.3, 0.7, 1.4]],
+	"bx_sweep": [["hook_body", 0.62, 1.0, 1.55]],
 }
+
+## Each kit's stance, by char_id: Karate, Capoeira, Wrestling, Boxing.
+const IDLES := ["idle_karate", "idle_capo", "idle_b", "idle"]
 
 ## Connected throws, keyed by the thrower's move. Clip seconds: attacker plays start to
 ## contact until the release tick then on to end; victim plays start to end until release.
@@ -61,7 +79,7 @@ const THROWS := {
 static func pose(s: GameState, i: int, clock: float) -> Dictionary:
 	var f := s.fighters[i]
 	var t := f.action_tick / 60.0
-	var idle := "idle" if f.char_id % 2 == 0 else "idle_b"
+	var idle: String = IDLES[f.char_id]
 	if s.freeze > 0 and s.freeze_owner == i:
 		return _p("charge", 0.2 + (Sim.SUPER_FREEZE - s.freeze) / float(Sim.SUPER_FREEZE) * 1.1, 0.08)
 	if s.phase == GameState.Phase.INTRO and s.phase_tick < 80:

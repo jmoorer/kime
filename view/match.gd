@@ -48,6 +48,12 @@ const LIMBS := {
 	"crescent": ["RightFoot", "RightLeg"], "flip_kick": ["RightFoot", "RightLeg"],
 	"mma_kick": ["RightFoot", "RightLeg"], "low_kick": ["RightFoot", "RightLeg"],
 	"knee": ["RightFoot", "RightLeg"], "knee_combo": ["RightLeg", "RightUpLeg"],
+	"snap_kick": ["LeftFoot", "LeftLeg"], "thrust_kick": ["RightFoot", "RightLeg"],
+	"bencao": ["RightFoot", "RightLeg"], "chapa": ["RightFoot", "RightLeg"],
+	"chapa_gira": ["RightFoot", "RightLeg"], "martelo": ["LeftFoot", "LeftLeg"],
+	"meia_lua_c": ["RightFoot", "RightLeg"], "meia_lua_f": ["LeftFoot", "LeftLeg"],
+	"elbow": ["RightForeArm", "RightArm"], "hook_head": ["LeftHand", "LeftForeArm"],
+	"right_hook": ["RightHand", "RightForeArm"], "shackle": ["LeftFoot", "LeftLeg"],
 }
 
 var config := {"chars": [0, 1], "difficulty": 1, "seed": 1, "demo": false}
