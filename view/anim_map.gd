@@ -61,7 +61,7 @@ const MOVES := {
 }
 
 ## Each kit's stance, by char_id: Karate, Capoeira, Wrestling, Boxing.
-const IDLES := ["idle_karate", "idle_capo", "idle_b", "idle"]
+const IDLES := ["idle_karate", "idle_capo", "idle_mma", "idle_box"]
 
 ## Connected throws, keyed by the thrower's move. Clip seconds: attacker plays start to
 ## contact until the release tick then on to end; victim plays start to end until release.

@@ -136,7 +136,7 @@ Each kit now fights in a real martial art, from Mixamo clips already downloaded:
 |---|---|---|---|---|
 | Ren | Karate | 64, 150, 1000, 100% | shared frame data; snap kick, reverse punch, thrust kick clips | tai chi to open stance |
 | Mei | Capoeira | 71, 150, 1000, 100% | shared frame data; bencao, chapa, martelo, meia lua, chapa giratoria clips | capoeira ginga |
-| Goro | Wrestling, Muay Thai clinch | 56, 130, 1050, 90% | slower elbows and knees, body kick, double-leg shoot (forward heavy) | boxing stance |
+| Goro | Wrestling, Muay Thai clinch | 56, 130, 1050, 90% | slower elbows and knees, body kick, double-leg shoot (forward heavy) | MMA idle |
 | Sora | Boxing | 68, 160, 950, 100% | fast jab, cross, hook, rear hook, uppercut launcher, tracking body hook | bouncing guard |
 
 - Kiai Shout plays the charge clip, Still Water an inward block, and its answer a twist-and-kick (Rockin' Shackle).
@@ -145,8 +145,10 @@ Each kit now fights in a real martial art, from Mixamo clips already downloaded:
 - Contact times come from a bone probe (the striking limb's furthest-forward frame). It reproduced the
   hand-tuned times of 8 existing clips within one frame. Pose sheets could not be eyeballed: a background
   Godot window stops redrawing on macOS.
-- Not downloaded yet (Mixamo token expired): ginga steps, au, esquiva escapes, boxing idle, lead hooks,
-  pivots, MMA idle, Hell Slammer A. Goro has no wrestling idle and wears the boxing stance.
+- Downloaded later on 2026-12-04: ginga forward, back and side, au, esquiva 1 and 2, macaco, boxing idle,
+  lead hook, lead uppercut, back hook, jab-cross combo, left pivot, MMA idle, Hell Slammer A, empty-stance
+  idle, double front snap kick. Only the MMA idle (Goro) and boxing idle (Sora) are baked and in use; the
+  rest are on disk for capoeira movement, dodges, Goro's throw and boxing pivots.
 
 Kit round robin after the pass (Normal, Balanced, 150 matches per kit): Ren 38%, Mei 42%, Goro 79%,
 Sora 40%, matches 111 s. Goro beat every kit about 40 to 10 head to head. Toned down in three steps
