@@ -25,7 +25,7 @@ RESULT:     (after playtest)
    style and scrolls. The personality is revealed after the fight, so the player can check their guess.
 2. **More kits.** Two new styles from the addendum, built from existing clips and mostly move data:
    Grappler (armor, command grab, stomp) and Counterfighter (parry stance that punishes).
-   Style-specific animation is out of scope.
+   Style-specific animation was out of scope here; the fighting style pass below adds it.
 3. **Attrition.** Damage partly carries between fights, and one prep action is picked between fights:
    recover, train (an extra scroll) or scout (see the personality early). GDD 8.1 chose no carry-over
    so run fights match Versus. This part tests whether that choice holds.
@@ -128,3 +128,25 @@ until the super is affordable, then supers as before. Rerun at Normal, Balanced,
 Ren 48% (0.75 supers per match), Mei 52% (1.10), Goro 44% (1.21), Sora 55% (1.08), matches 112 s.
 Supers are back to the old bar's rate. Goro came out at 44% to 45% in both new-bar runs against 54%
 on the old bar, so the new bar may cost the Grappler a little; watch it in play before tuning.
+
+## Fighting style pass (added 2026-12-04)
+Each kit now fights in a real martial art, from Mixamo clips already downloaded:
+
+| Kit | Style | Stats (walk, dash, health, knockback taken) | Own normals | Idle |
+|---|---|---|---|---|
+| Ren | Karate | 64, 150, 1000, 100% | shared frame data; snap kick, reverse punch, thrust kick clips | tai chi to open stance |
+| Mei | Capoeira | 71, 150, 1000, 100% | shared frame data; bencao, chapa, martelo, meia lua, chapa giratoria clips | capoeira ginga |
+| Goro | Wrestling, Muay Thai clinch | 56, 130, 1100, 85% | slower elbows and knees, body kick, armored double-leg shoot (forward heavy) | boxing stance |
+| Sora | Boxing | 68, 160, 950, 100% | fast jab, cross, hook, rear hook, uppercut launcher, tracking body hook | bouncing guard |
+
+- Kiai Shout plays the charge clip, Still Water an inward block, and its answer a twist-and-kick (Rockin' Shackle).
+- AI: `AIController.STYLES` multiplies weights per kit like a personality does. Goro walks in, shoots and
+  throws. Sora backs off, slips, parries more and punishes. Ren and Mei are unchanged.
+- Contact times come from a bone probe (the striking limb's furthest-forward frame). It reproduced the
+  hand-tuned times of 8 existing clips within one frame. Pose sheets could not be eyeballed: a background
+  Godot window stops redrawing on macOS.
+- Not downloaded yet (Mixamo token expired): ginga steps, au, esquiva escapes, boxing idle, lead hooks,
+  pivots, MMA idle, Hell Slammer A. Goro has no wrestling idle and wears the boxing stance.
+
+Playtest: can you name each fighter's style from how it moves, before reading the move list? Does Goro's
+armored shoot feel strong or oppressive? Does Sora read as a counter-puncher at Normal and Hard?

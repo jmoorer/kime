@@ -134,6 +134,14 @@ All names are placeholders. All fighters share one humanoid Mixamo-compatible sk
 
 Fighters 5 to 8 come after beta, unless Jason decides otherwise.
 
+**Fighting styles (2026-12-04, on top of the tournament addendum experiment).** Each fighter fights in a
+real martial art, built from stock Mixamo clips: Ren Karate, Mei Capoeira, Goro Wrestling with Muay Thai
+clinch strikes, Sora Boxing. The style sets the stance, the normals' clips and frame data
+(`Moves.NORMALS`, read through `Moves.normal`), the kit's stats (`Sim.WALK_SPEED`, `DASH_SPEED`,
+`BASE_HEALTH`, `KB_TAKEN_PCT`) and the AI's leanings (`AIController.STYLES`). The custom part of a fighter
+is its look, name, personality, techniques and super. Bespoke animation goes to signature moves only.
+New fighters come from studying another style (Judo, Tai Chi or Aikido, Taekwondo, Muay Thai, Kung fu).
+
 ## 7. AI
 - The AI drives fighters through **the same input interface as a player**, so the sim never knows whether a human or the AI is playing. Rollback netcode needs this later.
 - It uses a utility and state-based design that reads range, Ki, health and the opponent's state, with a per-difficulty reaction delay in ticks: Easy 24, Normal 14, Hard 8.

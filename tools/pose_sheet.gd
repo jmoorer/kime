@@ -1,6 +1,6 @@
 extends SceneTree
 ## Visual check of every attack at its contact tick and every throw as a pair, side view.
-## godot --path . --script res://tools/pose_sheet.gd -- <out.png> <fighter 0|1> [phase 0 startup half, 1 contact]
+## godot --path . --script res://tools/pose_sheet.gd -- <out.png> <fighter 0-3> [phase 0 startup half, 1 contact]
 
 var _frame := 0
 var _views: Array[FighterView] = []
@@ -20,8 +20,11 @@ func _initialize() -> void:
 	_out = a[0]
 	_char = int(a[1])
 	_phase = float(a[2])
-	for n: String in AnimMap.MOVES:
-		if AnimMap.MOVES[n][_char] != null:
+	# every move this kit plays: its normals (with style overrides) and its techniques
+	for slot: String in ["l1", "l2", "l3", "l4", "heavy", "heavy_f", "launcher", "sweep", "air1", "air2",
+			"air_heavy", "spike"] + Moves.TECHS[_char]:
+		var n := Moves.normal(_char, slot)
+		if AnimMap.MOVES.has(n):
 			_names.append(n)
 	_names.append_array(["idle", "block", "hit", "launched", "knockdown", "getup"])
 	for n: String in AnimMap.THROWS:
