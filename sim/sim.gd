@@ -40,6 +40,12 @@ const JUGGLE_LIMIT := 10
 const THROW_RANGE := 1350
 const THROW_TECH_TICKS := 10
 const SUPER_FREEZE := 40
+const COUNTER_HIT_KI := 30
+const JUST_GUARD_TICKS := 6
+const JUST_GUARD_KI := 35
+const JUST_GUARD_STUN_REDUCE := 4
+const THROW_BREAK_KI := 50
+const PARRY_KI := 50
 
 const DIRS := I.FORWARD | I.BACK | I.LEFT | I.RIGHT
 const BUFFERED := I.LIGHT | I.HEAVY | I.JUMP | I.THROW | I.TECH_1 | I.TECH_2 | I.TECH_3
@@ -220,6 +226,10 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 	var mods := s.mods[i]
 	f.dodge_age += 1
 	f.tap_age += 1
+	if input.held(I.BLOCK):
+		f.block_ticks += 1
+	else:
+		f.block_ticks = 0
 	if f.invuln > 0:
 		f.invuln -= 1
 	var dir_press := pressed & DIRS
@@ -245,9 +255,6 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 				if f.action != A.BLOCK:
 					_enter(f, A.BLOCK)
 				_walk(f, opp, axis, WALK_SPEED[f.char_id] * _move_pct(s, i) / 100 / 2)
-			elif input.held(I.CHARGE) and f.ki < max_ki(s, i):
-				_enter(f, A.CHARGE)
-				_set_vel(f, 0, 0)
 			elif double_tap != 0:
 				_enter(f, A.DASH)
 				f.dodge_dir = double_tap
@@ -283,13 +290,7 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 		A.ATTACK:
 			_control_attack(s, i, input)
 		A.CHARGE:
-			_face(f, opp)
-			if _try_actions(s, i, input):
-				pass
-			elif not input.held(I.CHARGE) or f.ki >= max_ki(s, i):
-				_enter(f, A.IDLE)
-			elif f.action_tick % 9 == 8:
-				_gain_ki(s, i, 10 * mods.charge_pct / 100)
+			_enter(f, A.IDLE)
 		A.BLOCKSTUN:
 			_friction(f)
 			f.stun -= 1
@@ -642,7 +643,7 @@ static func _control_throw(s: GameState, i: int) -> void:
 			var front := f.face_x * (opp.pos_x - f.pos_x) + f.face_z * (opp.pos_z - f.pos_z) > 0
 			if front and _dist(f, opp) <= (m.grab_range if m.grab_range > 0 else THROW_RANGE):
 				if opp.action == A.THROWING:
-					_tech_throw(s, i)
+					_tech_throw(s, i, true)
 					return
 				f.stun = 1
 				_enter(f, A.THROWING)
@@ -672,7 +673,7 @@ static func _control_throw(s: GameState, i: int) -> void:
 		var dmg: int = m.damage * s.mods[i].damage_pct / 100
 		opp.health = maxi(0, opp.health - dmg)
 		_gain_ki(s, i, 15)
-		_gain_ki(s, 1 - i, dmg / 10)
+		_gain_ki(s, 1 - i, dmg / 20)
 		opp.combo_hits = 1
 		opp.combo_damage = dmg
 		opp.juggle = JUGGLE_LIMIT
@@ -696,7 +697,7 @@ static func _throwable(f: FighterState) -> bool:
 		and not (f.action == A.DODGE and f.action_tick >= 3 and f.action_tick <= 14 and f.no_invuln == 0)
 
 
-static func _tech_throw(s: GameState, i: int) -> void:
+static func _tech_throw(s: GameState, i: int, clash: bool = false) -> void:
 	for k in 2:
 		var f := s.fighters[k]
 		f.buf = 0
@@ -704,6 +705,11 @@ static func _tech_throw(s: GameState, i: int) -> void:
 		f.stun = 18
 		_face(f, s.fighters[1 - k])
 		_set_vel(f, -120, 0)
+	if clash:
+		_gain_ki(s, 0, THROW_BREAK_KI)
+		_gain_ki(s, 1, THROW_BREAK_KI)
+	else:
+		_gain_ki(s, 1 - i, THROW_BREAK_KI)
 	s.events.append({"type": &"throw_tech", "who": i,
 		"pos": Vector3i((s.fighters[0].pos_x + s.fighters[1].pos_x) / 2, 1200,
 			(s.fighters[0].pos_z + s.fighters[1].pos_z) / 2)})
@@ -942,6 +948,7 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 
 	# counter stance: the hit is caught and answered (tournament addendum, Counterfighter)
 	if _in_counter(def) and not m.super:
+		_gain_ki(s, 1 - i, PARRY_KI)
 		s.hitstop = maxi(s.hitstop, 12)
 		s.events.append({"type": &"parry", "who": 1 - i, "pos": pos})
 		_start_move(s, 1 - i, Moves.get_move(def.move_id).counter)
@@ -949,17 +956,31 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 		return 2
 
 	if def.action in [A.BLOCK, A.BLOCKSTUN] and not airborne and front and not m.unblockable:
+		var just_guard := def.block_ticks > 0 and def.block_ticks <= JUST_GUARD_TICKS
 		_enter(def, A.BLOCKSTUN)
-		def.stun = m.blockstun
+		if just_guard:
+			def.block_ticks = JUST_GUARD_TICKS + 1
+			def.stun = maxi(1, m.blockstun - JUST_GUARD_STUN_REDUCE)
+			_gain_ki(s, 1 - i, JUST_GUARD_KI)
+		else:
+			def.stun = m.blockstun
+			if m.tech and def.health > 1:
+				def.health = maxi(1, def.health - base / 10)
+			_gain_ki(s, 1 - i, 5)
 		var push: int = maxi(35, kb * 6 / 10)
 		def.vel_x = dir_x * push / 1000
 		def.vel_z = dir_z * push / 1000
-		if m.tech and def.health > 1:
-			def.health = maxi(1, def.health - base / 10)
-		_gain_ki(s, 1 - i, 5)
 		s.hitstop = maxi(s.hitstop, maxi(2, m.hitstop - 2))
 		s.events.append({"type": &"block", "who": 1 - i, "pos": pos, "strength": 2 if m.heavy or m.tech else 1})
+		if just_guard:
+			s.events.append({"type": &"just_guard", "who": 1 - i, "pos": pos})
 		return 2
+
+	var counter_hit := false
+	if def.action == A.ATTACK:
+		var dm := Moves.get_move(def.move_id)
+		var dt := attack_tick(def)
+		counter_hit = dt < dm.startup or dt >= dm.startup + dm.active
 
 	def.combo_hits += 1
 	var scale := 100
@@ -970,7 +991,11 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 	def.combo_damage += dmg
 	if not m.super and m.cost == 0:
 		_gain_ki(s, i, m.ki)
-	_gain_ki(s, 1 - i, dmg / 10)
+	if counter_hit:
+		if not m.super:
+			_gain_ki(s, i, COUNTER_HIT_KI)
+		s.events.append({"type": &"counter_hit", "who": i, "pos": pos})
+	_gain_ki(s, 1 - i, dmg / 20)
 	var strength := 1
 	if m.heavy or m.tech:
 		strength = 2
@@ -1127,6 +1152,7 @@ static func _projectiles(s: GameState) -> void:
 				continue
 			if _in_counter(def):
 				# a counter stance sends the shot back
+				_gain_ki(s, 1 - owner, PARRY_KI)
 				s.projectiles[at + 1] = 1 - owner
 				s.projectiles[at + 5] = -s.projectiles[at + 5]
 				s.projectiles[at + 6] = -s.projectiles[at + 6]

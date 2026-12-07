@@ -7,6 +7,7 @@ const I := preload("res://sim/input_frame.gd")
 var passed := 0
 var failed := 0
 var _events: Array[StringName] = []
+var _raw_events: Array[Dictionary] = []
 
 
 func _initialize() -> void:
@@ -34,6 +35,7 @@ func _fight(gap: int = 1300, chars: Array = [0, 1]) -> GameState:
 	s.fighters[0].pos_x = -gap / 2
 	s.fighters[1].pos_x = gap / 2
 	_events.clear()
+	_raw_events.clear()
 	return s
 
 
@@ -44,6 +46,7 @@ func _go(s: GameState, a: int, b: int = 0, ticks: int = 1) -> GameState:
 		s = Sim.step(s, f)
 		for e in s.events:
 			_events.append(e.type)
+			_raw_events.append(e)
 	return s
 
 
@@ -118,7 +121,8 @@ func test_light_string_hits() -> bool:
 	s = _go(s, 0, 0, 30)
 	assert_eq(_events.count(&"hit"), 3, "three lights connect")
 	assert_eq(s.fighters[1].health, 910, "light string damage")
-	assert_eq(s.fighters[0].ki, 24, "ki from lights")
+	assert_eq(s.fighters[0].ki, 30, "Focus from three lights")
+	assert_eq(s.fighters[1].ki, 3, "defender Focus from three 30-dmg lights (dmg/20)")
 	return true
 
 
@@ -156,7 +160,7 @@ func test_perfect_dodge() -> bool:
 	s = _go(s, 0, I.BLOCK, 40)
 	assert_eq(_events.has(&"perfect"), true, "perfect dodge")
 	assert_eq(s.fighters[1].health, 1000, "dodge avoids damage")
-	assert_eq(s.fighters[1].ki, 50, "perfect dodge ki")
+	assert_eq(s.fighters[1].ki, 60, "perfect dodge Focus")
 	return true
 
 
@@ -193,9 +197,10 @@ func test_combo_scaling_and_juggle_limit() -> bool:
 	return true
 
 
-func test_charge_ki() -> bool:
-	var s := _go(_fight(4000), I.CHARGE, 0, 91)
-	assert_eq(s.fighters[0].ki, 100, "one segment per 90 ticks")
+func test_no_passive_charge() -> bool:
+	var s := _go(_fight(4000), I.CHARGE, 0, 120)
+	assert_eq(s.fighters[0].ki, 0, "holding charge awards 0 Focus")
+	assert_eq(s.fighters[0].action, A.IDLE, "holding charge stays idle")
 	return true
 
 
@@ -217,11 +222,11 @@ func test_every_tech_and_super() -> bool:
 			var close: bool = buttons == I.TECH_3 or Moves.TECHS[c][1] == "gr_kiai"
 			var gap := 1300 if close else 2200
 			var s := _fight(gap, [c, c])
-			s.fighters[0].ki = 500
+			s.fighters[0].ki = FighterState.MAX_KI
 			s = _go(s, buttons)
 			s = _go(s, 0, 0, 200)
 			var label := "fighter %d buttons %d" % [c, buttons]
-			assert_eq(s.fighters[0].ki < 500, true, label + " spends ki")
+			assert_eq(s.fighters[0].ki < FighterState.MAX_KI, true, label + " spends ki")
 			assert_eq(s.fighters[0].action, A.IDLE, label + " recovers")
 			if buttons != I.TECH_1:
 				assert_eq(s.fighters[1].health < Sim.max_health(s, 1), true, label + " damages")
@@ -311,7 +316,7 @@ func test_learned_techniques_and_ki_tricks() -> bool:
 
 func test_super_blockable() -> bool:
 	var s := _fight(2200)
-	s.fighters[0].ki = 400
+	s.fighters[0].ki = 300
 	s = _go(s, 0, I.BLOCK, 5)
 	s = _go(s, I.TECH_1 | I.TECH_2, I.BLOCK)
 	s = _go(s, 0, I.BLOCK, 220)
@@ -408,6 +413,7 @@ func _ai_match(da: int, db: int, seed: int) -> GameState:
 		s = Sim.step(s, f)
 		for e in s.events:
 			_events.append(e.type)
+			_raw_events.append(e)
 		if s.phase == GameState.Phase.MATCH_END:
 			break
 	return s
@@ -559,24 +565,32 @@ func test_ai_palm_only_up_close() -> bool:
 	return true
 
 
-func test_ki_bar_five_to_seven() -> bool:
-	var s := _go(_fight(4000), I.CHARGE, 0, 60 * 9)
-	assert_eq(s.fighters[0].ki, 500, "charging stops at 5 segments")
+func test_focus_bar_three_to_five() -> bool:
+	assert_eq(FighterState.MAX_KI, 300, "base Focus cap is 3 pips (300)")
+	for c in Moves.TECHS.size():
+		var super_id := Moves.id_of(Moves.TECHS[c][3])
+		assert_eq(Moves.get_move(super_id).cost, 300, "kit %d super costs 300" % c)
 	var super_id := Moves.id_of("ren_super")
-	for ki in [300, 400]:
-		s = _fight(2200)
+	for ki in [200, 300]:
+		var s := _fight(2200)
 		s.fighters[0].ki = ki
 		s = _go(s, I.TECH_1 | I.TECH_2)
-		assert_eq(s.fighters[0].move_id == super_id, ki >= 400, "super at %d Ki" % ki)
-	assert_eq(s.fighters[0].ki, 0, "a super spends all 4 segments")
+		assert_eq(s.fighters[0].move_id == super_id, ki >= 300, "super at %d Focus" % ki)
+		if ki >= 300:
+			assert_eq(s.fighters[0].ki, 0, "a super spends all 3 pips")
 	var id := Upgrades.LIST.map(func(u: Dictionary) -> String: return u.name).find("Deep Well")
 	var well := Upgrades.build([id, id])
 	assert_eq(well.max_ki_bonus, 200, "two Deep Wells")
-	assert_eq(Upgrades.MAX_STACKS, 2, "so the bar tops out at 7 segments")
-	s = _fight(4000)
+	assert_eq(Upgrades.MAX_STACKS, 2, "so the bar tops out at 5 pips")
+	var s := _fight(1300)
 	s.mods = [well, FighterModifiers.new()]
-	s = _go(s, I.CHARGE, I.CHARGE, 60 * 12)
-	assert_eq([s.fighters[0].ki, s.fighters[1].ki], [700, 500], "Deep Well raises only its owner's bar")
+	assert_eq([Sim.max_ki(s, 0), Sim.max_ki(s, 1)], [500, 300], "Deep Well raises only its owner's cap")
+	# Gain Focus past 300 via clean heavy hits: owner caps at 500, rival's damage-taken caps at 300.
+	s.fighters[0].ki = 490
+	s.fighters[1].ki = 299
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 30)
+	assert_eq([s.fighters[0].ki, s.fighters[1].ki], [500, 300], "Focus gain clamps at 500 vs 300")
 	return true
 
 
@@ -596,9 +610,9 @@ func test_ai_saves_for_super() -> bool:
 	ai._save_rolled = false
 	ai.decide(s)
 	assert_eq(ai._save_rolled, true, "rolled at 2 segments")
-	s.fighters[0].ki = 400
+	s.fighters[0].ki = 300
 	ai.decide(s)
-	assert_eq(ai._saving or ai._save_rolled, false, "done saving at 4")
+	assert_eq(ai._saving or ai._save_rolled, false, "done saving at 3")
 	return true
 
 
@@ -606,10 +620,14 @@ func test_weighted_gi() -> bool:
 	var id := Upgrades.LIST.map(func(u: Dictionary) -> String: return u.name).find("Weighted Gi")
 	assert_eq(Upgrades.LIST[id].rare, true, "weighted gi is rare")
 	var gi := Upgrades.build([id])
-	var s := _fight(4000)
+	var s := _fight(1300)
 	s.mods = [gi, FighterModifiers.new()]
-	s = _go(s, I.CHARGE, I.CHARGE, 91)
-	assert_eq([s.fighters[0].ki, s.fighters[1].ki], [150, 100], "round 1: Ki 50% faster")
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 30)
+	var s_base := _fight(1300)
+	s_base = _go(s_base, I.HEAVY)
+	s_base = _go(s_base, 0, 0, 30)
+	assert_eq([s.fighters[0].ki, s_base.fighters[0].ki], [30, 20], "round 1: Focus 50% faster")
 	var walk := func(mods: FighterModifiers, round_num: int) -> int:
 		var w := _fight(6000)
 		w.mods = [mods, FighterModifiers.new()]
@@ -622,11 +640,12 @@ func test_weighted_gi() -> bool:
 	var light: int = walk.call(gi, 2)
 	assert_eq(heavy * 100 / base, 79, "round 1 walk about 20%% slower (%d of %d)" % [heavy, base])
 	assert_eq(light * 100 / base, 114, "round 2 walk about 15%% faster (%d of %d)" % [light, base])
-	s = _fight(4000)
+	s = _fight(1300)
 	s.mods = [gi, FighterModifiers.new()]
 	s.round_num = 2
-	s = _go(s, I.CHARGE, 0, 91)
-	assert_eq(s.fighters[0].ki, 100, "round 2: Ki back to normal")
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 30)
+	assert_eq(s.fighters[0].ki, 20, "round 2: Focus back to normal")
 	# deterministic with the scroll on
 	var runs := []
 	for k in 2:
@@ -1174,5 +1193,192 @@ func test_walking_never_pushes_a_rival_off_the_ring() -> bool:
 		s = _go(s, I.FORWARD, blocking, 120)
 		assert_eq(s.phase, GameState.Phase.FIGHT, "no ring out from a shove (rival %d)" % blocking)
 		assert_eq(s.fighters[1].pos_x <= Sim.RING_HALF, true, "rival stays on the ring")
+	return true
+
+
+func test_exchange_focus_gains() -> bool:
+	# Clean light hit: +10 attacker, dmg/20 (30/20 = 1) defender
+	var s := _go(_fight(), I.LIGHT)
+	s = _go(s, 0, 0, 20)
+	assert_eq([s.fighters[0].ki, s.fighters[1].ki], [10, 1], "clean light Focus (+10 / dmg/20)")
+	# Clean heavy hit (Ren, Goro, Sora): +20 attacker, dmg/20 defender
+	for pair: Array in [[[0, 1], 3], [[2, 0], 4], [[3, 0], 3]]:
+		s = _go(_fight(1300, pair[0]), I.HEAVY)
+		s = _go(s, 0, 0, 35)
+		assert_eq([s.fighters[0].ki, s.fighters[1].ki], [20, pair[1]], "clean heavy Focus kit %d" % pair[0][0])
+	# Throw damage taken: dmg/20 (120/20 = 6)
+	s = _go(_fight(), I.THROW)
+	s = _go(s, 0, 0, 100)
+	assert_eq(s.fighters[1].ki, 6, "throw damage-taken Focus (120/20 = 6)")
+	return true
+
+
+func test_counter_hit_startup_and_recovery() -> bool:
+	# Startup counter-hit: light (startup 6) beats heavy (startup 14) -> 10 + 30 = 40 Focus
+	var s := _go(_fight(), I.LIGHT, I.HEAVY)
+	s = _go(s, 0, 0, 20)
+	assert_eq(s.fighters[0].ki, 40, "startup counter-hit light awards +10 + 30 = 40 Focus")
+	var ch := _raw_events.filter(func(e: Dictionary) -> bool: return e.type == &"counter_hit")
+	assert_eq(ch.size(), 1, "startup counter_hit event emitted once")
+	if ch.size() > 0:
+		assert_eq(ch[0].who, 0, "counter_hit who is attacker")
+		assert_eq(ch[0].has("pos"), true, "counter_hit carries pos")
+	# Startup counter-hit with heavy (startup 14) vs heavy_f (startup 18) -> 20 + 30 = 50 Focus
+	s = _go(_fight(), I.HEAVY, I.FORWARD | I.HEAVY)
+	s = _go(s, 0, 0, 30)
+	assert_eq(s.fighters[0].ki, 50, "startup counter-hit heavy awards +20 + 30 = 50 Focus")
+	assert_eq(_events.count(&"counter_hit"), 1, "heavy startup counter_hit event")
+	# Recovery counter-hit: rival whiffs heavy from 2500mm, attacker dashes in after active ends and punishes recovery
+	s = _fight(2500)
+	s = _go(s, 0, I.HEAVY)
+	s = _go(s, 0, 0, 17)
+	s = _go(s, I.FORWARD)
+	s = _go(s, 0)
+	s = _go(s, I.FORWARD)
+	s = _go(s, 0, 0, 5)
+	s = _go(s, I.LIGHT)
+	s = _go(s, 0, 0, 20)
+	assert_eq(s.fighters[0].health, 1000, "attacker avoided the whiffed heavy")
+	assert_eq(_events.count(&"hit"), 1, "recovery punish connected")
+	assert_eq(_events.count(&"counter_hit"), 1, "recovery counter_hit event emitted")
+	assert_eq(s.fighters[0].ki, 40, "recovery counter-hit light awards +10 + 30 = 40 Focus")
+	# Simultaneous active-vs-active trade is NOT a counter-hit
+	s = _go(_fight(1300, [0, 0]), I.LIGHT, I.LIGHT)
+	s = _go(s, 0, 0, 20)
+	assert_eq(_events.count(&"hit"), 2, "simultaneous lights trade")
+	assert_eq(_events.count(&"counter_hit"), 0, "active-vs-active trade is not a counter-hit")
+	assert_eq([s.fighters[0].ki, s.fighters[1].ki], [11, 11], "trade gives only base +10 and dmg/20")
+	# Clean hit on idle rival is NOT a counter-hit
+	s = _go(_fight(), I.LIGHT)
+	s = _go(s, 0, 0, 20)
+	assert_eq(_events.count(&"counter_hit"), 0, "idle hit is not a counter-hit")
+	return true
+
+
+func test_just_guard() -> bool:
+	# Boundary test: heavy hits on tick 16 (startup 14).
+	# Block started on tick 16 (1 tick held) and tick 11 (6 ticks held) -> Just Guard (+35, stun 12-4=8).
+	# Block started on tick 10 (7 ticks held) -> Normal block (+5, stun 12).
+	for hold_before_hit: int in [1, 6, 7]:
+		var s := _fight()
+		s = _go(s, I.HEAVY)
+		var wait := 15 - hold_before_hit
+		if wait > 0:
+			s = _go(s, 0, 0, wait)
+		s = _go(s, 0, I.BLOCK, hold_before_hit)
+		var want_jg := hold_before_hit <= 6
+		var jg := _raw_events.filter(func(e: Dictionary) -> bool: return e.type == &"just_guard")
+		assert_eq(jg.size(), 1 if want_jg else 0, "just_guard event at hold=%d" % hold_before_hit)
+		if want_jg and jg.size() > 0:
+			assert_eq(jg[0].who, 1, "just_guard who is defender")
+			assert_eq(jg[0].has("pos"), true, "just_guard carries pos")
+		assert_eq(s.fighters[1].ki, 35 if want_jg else 5, "Focus at block hold=%d" % hold_before_hit)
+		assert_eq(s.fighters[1].stun, 8 if want_jg else 12, "blockstun at block hold=%d" % hold_before_hit)
+	# 0 chip damage on Just Guard vs chip damage on normal block (melee tech ren_fang, damage 100)
+	var s := _fight()
+	s.fighters[0].ki = 100
+	s = _go(s, I.TECH_3)
+	s = _go(s, 0, 0, 4)
+	s = _go(s, 0, I.BLOCK, 4)
+	assert_eq(_events.count(&"just_guard"), 1, "melee tech just guarded")
+	assert_eq([s.fighters[1].health, s.fighters[1].ki, s.fighters[1].stun], [1000, 35, 10],
+		"just guard negates tech chip, grants +35 Focus, reduces blockstun by 4")
+	s = _fight()
+	s.fighters[0].ki = 100
+	s = _go(s, 0, I.BLOCK, 6)
+	s = _go(s, I.TECH_3, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 12)
+	assert_eq(_events.count(&"just_guard"), 0, "held block is not just guard")
+	assert_eq([s.fighters[1].health, s.fighters[1].ki], [990, 5], "normal block takes tech chip and +5 Focus")
+	# Projectile Just Guard (ren_burst, damage 130) -> 0 chip and +35 Focus
+	s = _fight(2500)
+	s.fighters[0].ki = 200
+	s = _go(s, I.TECH_2)
+	# Advance until projectile spawns and approaches defender, then tap block right before impact
+	for t in 60:
+		var proj_x := s.projectiles[2]
+		var near := s.projectiles[0] != 0 and absi(s.fighters[1].pos_x - proj_x) <= 950
+		s = _go(s, 0, I.BLOCK if near else 0)
+		if _events.has(&"just_guard"):
+			break
+	assert_eq(_events.count(&"just_guard"), 1, "projectile just guarded")
+	assert_eq([s.fighters[1].health, s.fighters[1].ki], [1000, 35], "projectile just guard: 0 chip and +35 Focus")
+	# Continuous block hold across BLOCKSTUN -> BLOCK does NOT re-trigger Just Guard
+	s = _fight()
+	s = _go(s, I.LIGHT)
+	s = _go(s, 0, 0, 5)
+	s = _go(s, 0, I.BLOCK, 2) # l1 hits on tick 8 (hold=2 -> Just Guard #1, stun=4)
+	s = _go(s, I.LIGHT, I.BLOCK) # buffer l2 chain while defender keeps holding block
+	s = _go(s, 0, I.BLOCK, 20) # l2 hits while block was NEVER released
+	assert_eq(_events.count(&"just_guard"), 1, "continuous block hold cannot re-trigger just guard")
+	assert_eq(s.fighters[1].ki, 40, "second hit on same hold is normal block (+35 + 5 = 40)")
+	# Releasing block and re-pressing freshly CAN Just Guard again
+	s = _fight()
+	s = _go(s, I.LIGHT)
+	s = _go(s, 0, 0, 5)
+	s = _go(s, 0, I.BLOCK, 2) # Just Guard #1
+	s = _go(s, 0, 0, 20) # release block and return to idle
+	s = _go(s, I.LIGHT)
+	s = _go(s, 0, 0, 5)
+	s = _go(s, 0, I.BLOCK, 2) # Just Guard #2
+	assert_eq(_events.count(&"just_guard"), 2, "fresh block press triggers just guard again")
+	assert_eq(s.fighters[1].ki, 70, "two fresh just guards award 70 Focus")
+	# Block hold age survives serialize/deserialize cleanly
+	s = _fight()
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 8)
+	s = _go(s, 0, I.BLOCK, 4) # held for 4 ticks so far
+	var restored := GameState.deserialize(s.serialize())
+	assert_eq(restored.hash_hex(), s.hash_hex(), "block hold state serializes identically")
+	s = _go(s, 0, I.BLOCK, 3) # total 7 ticks -> normal block
+	restored = _go(restored, 0, I.BLOCK, 3)
+	assert_eq(restored.hash_hex(), s.hash_hex(), "deserialized block hold resolves identically")
+	assert_eq(restored.fighters[1].ki, 5, "7th tick after deserialize is normal block")
+	return true
+
+
+func test_throw_break_and_parry_focus() -> bool:
+	# Defender breaks throw -> +50 Focus to breaker only
+	var s := _go(_fight(), I.THROW)
+	s = _go(s, 0, 0, 7)
+	s = _go(s, 0, I.THROW)
+	s = _go(s, 0, 0, 20)
+	assert_eq(_events.count(&"throw_tech"), 1, "throw broken")
+	assert_eq([s.fighters[0].ki, s.fighters[1].ki], [0, 50], "throw break awards +50 Focus to defender")
+	# Reverse direction: P0 breaks P1's throw -> +50 to P0 only
+	s = _go(_fight(), 0, I.THROW)
+	s = _go(s, 0, 0, 7)
+	s = _go(s, I.THROW)
+	s = _go(s, 0, 0, 20)
+	assert_eq([s.fighters[0].ki, s.fighters[1].ki], [50, 0], "throw break awards +50 Focus to P0")
+	# Simultaneous throw clash -> +50 Focus to both
+	s = _go(_fight(), I.THROW, I.THROW)
+	s = _go(s, 0, 0, 20)
+	assert_eq(_events.count(&"throw_tech"), 1, "simultaneous throws clash")
+	assert_eq([s.fighters[0].ki, s.fighters[1].ki], [50, 50], "simultaneous grab clash awards +50 Focus to both")
+	# Melee parry (Sora ct_stance) -> +50 Focus immediately upon parry
+	s = _fight(1300, [0, 3])
+	s.fighters[1].ki = 100
+	s = _go(s, 0, I.TECH_1)
+	s = _go(s, I.HEAVY)
+	for t in 30:
+		s = _go(s, 0)
+		if _events.has(&"parry"):
+			break
+	assert_eq(_events.count(&"parry"), 1, "melee parry triggered")
+	assert_eq(s.fighters[1].ki, 50, "melee parry awards +50 Focus to defender")
+	# Projectile parry (Sora ct_stance reflects ren_burst) -> +50 Focus immediately upon parry
+	s = _fight(3000, [0, 3])
+	s.fighters[0].ki = 200
+	s.fighters[1].ki = 100
+	s = _go(s, I.TECH_2)
+	s = _go(s, 0, 0, 8)
+	s = _go(s, 0, I.TECH_1)
+	for t in 40:
+		s = _go(s, 0)
+		if _events.has(&"parry"):
+			break
+	assert_eq(_events.count(&"parry"), 1, "projectile parry triggered")
+	assert_eq(s.fighters[1].ki, 50, "projectile parry awards +50 Focus to defender")
 	return true
 

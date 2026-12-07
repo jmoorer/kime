@@ -8,7 +8,7 @@ enum Action {
 }
 
 const MAX_HEALTH := 1000
-const MAX_KI := 500 ## 5 segments of 100; FighterModifiers.max_ki_bonus raises it to 7
+const MAX_KI := 300 ## 3 Focus pips of 100; FighterModifiers.max_ki_bonus raises it in 100-point increments
 
 ## Everything that serializes, in order. A new var must be listed here.
 const FIELDS: Array[StringName] = [
@@ -18,6 +18,7 @@ const FIELDS: Array[StringName] = [
 	&"tap_age", &"dodge_age", &"dodge_count", &"dodge_dir", &"no_invuln", &"perfect",
 	&"hits_done", &"connected", &"combo_hits", &"combo_damage", &"juggle", &"spike_used",
 	&"bounce", &"invuln", &"charge_held", &"react", &"rounds_won", &"walk_x", &"walk_z",
+	&"block_ticks",
 ]
 
 var char_id: int = 0 ## 0 = Ren, 1 = Mei
@@ -61,6 +62,7 @@ var react: int = 0 ## 0 light, 1 heavy, 2 big: picks the hit reaction clip
 var rounds_won: int = 0
 var walk_x: int = 0 ## last walk intent, own frame (forward, right): view only
 var walk_z: int = 0
+var block_ticks: int = 0 ## ticks I.BLOCK has been held continuously (Just Guard window)
 
 
 func to_array() -> PackedInt64Array:
