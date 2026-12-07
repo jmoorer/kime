@@ -124,8 +124,13 @@ func _ready() -> void:
 		_announce_round()
 
 
+static func state_from_config(cfg: Dictionary) -> GameState:
+	return GameState.create(cfg.seed, cfg.chars, cfg.get("mods", []),
+		cfg.get("training", false), cfg.get("rounds_to_win", Sim.ROUNDS_TO_WIN))
+
+
 func _new_state() -> GameState:
-	return GameState.create(config.seed, config.chars, config.get("mods", []), _training())
+	return state_from_config(config)
 
 
 ## No rounds, the rival is a dummy (DummyController) and health and Ki refill.
@@ -185,11 +190,16 @@ static func world_pos(mm: Vector3i) -> Vector3:
 	return Vector3(clampf(p.x, -limit, limit), p.y, clampf(p.z, -limit, limit))
 
 
+static func round_label(s: GameState) -> String:
+	var a := s.fighters[0].rounds_won
+	var b := s.fighters[1].rounds_won
+	if a >= s.rounds_to_win - 1 and b >= s.rounds_to_win - 1:
+		return "FINAL ROUND"
+	return "ROUND %d" % s.round_num
+
+
 func _announce_round() -> void:
-	var a := state.fighters[0].rounds_won
-	var b := state.fighters[1].rounds_won
-	var text := "FINAL ROUND" if a == 1 and b == 1 else "ROUND %d" % state.round_num
-	hud.announce(text, config.get("title", ""), 1.1)
+	hud.announce(round_label(state), config.get("title", ""), 1.1)
 	sfx.play("gong", -4.0, 0.0)
 
 

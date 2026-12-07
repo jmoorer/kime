@@ -1176,3 +1176,106 @@ func test_walking_never_pushes_a_rival_off_the_ring() -> bool:
 		assert_eq(s.fighters[1].pos_x <= Sim.RING_HALF, true, "rival stays on the ring")
 	return true
 
+
+func test_rounds_to_win_serialization() -> bool:
+	var def := GameState.create(7)
+	assert_eq(def.rounds_to_win, 2, "default rounds_to_win is 2")
+	var one := GameState.create(7, [0, 1], [], false, 1)
+	assert_eq(one.rounds_to_win, 1, "custom rounds_to_win = 1")
+	assert_eq(one.hash_hex() != def.hash_hex(), true, "rounds_to_win affects state hash")
+	var from_bytes := GameState.deserialize(one.serialize())
+	assert_eq(from_bytes.rounds_to_win, 1, "deserialize preserves rounds_to_win")
+	assert_eq(from_bytes.hash_hex(), one.hash_hex(), "deserialize hash matches")
+	var dup := one.duplicate_state()
+	assert_eq(dup.rounds_to_win, 1, "duplicate_state preserves rounds_to_win")
+	assert_eq(dup.hash_hex(), one.hash_hex(), "duplicate_state hash matches")
+	var clamped := GameState.create(7, [0, 1], [], false, 0)
+	assert_eq(clamped.rounds_to_win, 1, "rounds_to_win clamps below 1")
+	return true
+
+
+func test_rounds_to_win_match_end() -> bool:
+	# 1-round KO ends match immediately after round-end pause
+	var s := GameState.create(1, [0, 1], [], false, 1)
+	s.phase = GameState.Phase.FIGHT
+	_events.clear()
+	s.fighters[1].health = 0
+	s = _go(s, 0, 0, Sim.ROUND_END_TICKS + 30)
+	assert_eq(s.phase, GameState.Phase.MATCH_END, "1-round KO reaches MATCH_END")
+	assert_eq(s.match_winner, 0, "1-round KO sets match_winner")
+	assert_eq(_events.has(&"match_end"), true, "1-round KO emits match_end")
+	# 1-round ring-out ends match
+	s = GameState.create(1, [0, 1], [], false, 1)
+	s.phase = GameState.Phase.FIGHT
+	s.fighters[0].pos_x = Sim.RING_HALF - 1500
+	s.fighters[1].pos_x = Sim.RING_HALF - 200
+	_events.clear()
+	s = _go(s, I.FORWARD | I.HEAVY)
+	s = _go(s, I.FORWARD, 0, 90)
+	assert_eq(s.round_reason, 1, "1-round ring-out reason")
+	s = _go(s, 0, 0, Sim.ROUND_END_TICKS + 30)
+	assert_eq(s.phase, GameState.Phase.MATCH_END, "1-round ring-out reaches MATCH_END")
+	assert_eq(s.match_winner, 0, "1-round ring-out sets match_winner")
+	assert_eq(_events.has(&"match_end"), true, "1-round ring-out emits match_end")
+	# 1-round timeout ends match
+	s = GameState.create(1, [0, 1], [], false, 1)
+	s.phase = GameState.Phase.FIGHT
+	s.fighters[0].health = 400
+	s.timer = 1
+	_events.clear()
+	s = _go(s, 0, 0, Sim.ROUND_END_TICKS + 30)
+	assert_eq(s.round_reason, 2, "1-round timeout reason")
+	assert_eq(s.phase, GameState.Phase.MATCH_END, "1-round timeout reaches MATCH_END")
+	assert_eq(s.match_winner, 1, "1-round timeout sets match_winner")
+	assert_eq(_events.has(&"match_end"), true, "1-round timeout emits match_end")
+	# 1-round draw goes to tiebreaker round instead of ending in a tie
+	s = GameState.create(1, [0, 1], [], false, 1)
+	s.phase = GameState.Phase.FIGHT
+	s.fighters[0].health = 0
+	s.fighters[1].health = 0
+	_events.clear()
+	s = _go(s, 0, 0, Sim.ROUND_END_TICKS + 30)
+	assert_eq(s.phase, GameState.Phase.INTRO, "1-round draw advances to tiebreaker")
+	assert_eq(s.round_num, 2, "1-round draw starts round 2")
+	assert_eq(s.match_winner, -1, "1-round draw has no match_winner yet")
+	# Default (rounds_to_win == 2) still requires 2 round wins
+	s = GameState.create(1)
+	s.phase = GameState.Phase.FIGHT
+	s.fighters[1].health = 0
+	_events.clear()
+	s = _go(s, 0, 0, Sim.ROUND_END_TICKS + 30)
+	assert_eq(s.phase, GameState.Phase.INTRO, "default 2-round match continues after 1 KO")
+	assert_eq(s.round_num, 2, "default 2-round match advances to round 2")
+	assert_eq(_events.has(&"match_end"), false, "default 2-round match does not emit match_end after 1 KO")
+	return true
+
+
+func test_match_round_label_scales_with_rounds_to_win() -> bool:
+	var one := GameState.create(1, [0, 1], [], false, 1)
+	assert_eq(Match.round_label(one), "FINAL ROUND", "1-round match opens on FINAL ROUND")
+	one.round_num = 2
+	one.fighters[0].rounds_won = 1
+	one.fighters[1].rounds_won = 1
+	assert_eq(Match.round_label(one), "FINAL ROUND", "1-round tiebreaker stays FINAL ROUND")
+	var two := GameState.create(1)
+	assert_eq(Match.round_label(two), "ROUND 1", "2-round match opens on ROUND 1")
+	two.round_num = 2
+	two.fighters[0].rounds_won = 1
+	assert_eq(Match.round_label(two), "ROUND 2", "2-round match at 1-0 announces ROUND 2")
+	two.round_num = 3
+	two.fighters[1].rounds_won = 1
+	assert_eq(Match.round_label(two), "FINAL ROUND", "2-round match at 1-1 announces FINAL ROUND")
+	var three := GameState.create(1, [0, 1], [], false, 3)
+	three.round_num = 3
+	three.fighters[0].rounds_won = 1
+	three.fighters[1].rounds_won = 1
+	assert_eq(Match.round_label(three), "ROUND 3", "3-round match at 1-1 is not final yet")
+	three.round_num = 5
+	three.fighters[0].rounds_won = 2
+	three.fighters[1].rounds_won = 2
+	assert_eq(Match.round_label(three), "FINAL ROUND", "3-round match at 2-2 announces FINAL ROUND")
+	var def_cfg := Match.state_from_config({"seed": 1, "chars": [0, 1]})
+	assert_eq(def_cfg.rounds_to_win, 2, "match config defaults rounds_to_win to 2")
+	var one_cfg := Match.state_from_config({"seed": 1, "chars": [0, 1], "rounds_to_win": 1})
+	assert_eq(one_cfg.rounds_to_win, 1, "match config forwards rounds_to_win = 1")
+	return true

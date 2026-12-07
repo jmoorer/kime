@@ -5,7 +5,7 @@ extends RefCounted
 enum Phase { INTRO, FIGHT, ROUND_END, MATCH_END }
 
 const FIELDS: Array[StringName] = [
-	&"tick", &"rng_state", &"phase", &"phase_tick", &"round_num", &"timer", &"hitstop",
+	&"tick", &"rng_state", &"phase", &"phase_tick", &"round_num", &"rounds_to_win", &"timer", &"hitstop",
 	&"freeze", &"freeze_owner", &"round_winner", &"round_reason", &"match_winner",
 ]
 const PROJECTILE_STRIDE := 9 ## active, owner, x, y, z, vx, vz, life, damage
@@ -16,6 +16,7 @@ var rng_state: int = 1
 var phase: int = Phase.INTRO
 var phase_tick: int = 0
 var round_num: int = 1
+var rounds_to_win: int = Sim.ROUNDS_TO_WIN
 var timer: int = 99 * 60
 var hitstop: int = 0
 var freeze: int = 0 ## super flash
@@ -34,10 +35,12 @@ var training := false
 var events: Array[Dictionary] = []
 
 
-static func create(seed: int, chars: Array = [0, 1], p_mods: Array = [], p_training := false) -> GameState:
+static func create(seed: int, chars: Array = [0, 1], p_mods: Array = [],
+		p_training := false, p_rounds_to_win: int = Sim.ROUNDS_TO_WIN) -> GameState:
 	var s := GameState.new()
 	s.rng_state = seed if seed != 0 else 1
 	s.training = p_training
+	s.rounds_to_win = maxi(1, p_rounds_to_win)
 	if p_training:
 		s.phase = Phase.FIGHT
 	s.projectiles.resize(PROJECTILE_STRIDE * MAX_PROJECTILES)

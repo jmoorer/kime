@@ -149,7 +149,7 @@ static func _set_phase(s: GameState, phase: int) -> void:
 static func _next_round(s: GameState) -> void:
 	var a := s.fighters[0].rounds_won
 	var b := s.fighters[1].rounds_won
-	if maxi(a, b) >= ROUNDS_TO_WIN and a != b:
+	if maxi(a, b) >= s.rounds_to_win and a != b:
 		s.match_winner = 0 if a > b else 1
 		_set_phase(s, P.MATCH_END)
 		s.events.append({"type": &"match_end", "who": s.match_winner})
