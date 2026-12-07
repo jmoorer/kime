@@ -17,6 +17,9 @@ const PALETTES := [
 ]
 
 const MAX_GHOSTS := 4 ## each one is a full copy of the bot
+const DEFAULT_RIM_COLOR := Color(1.0, 0.9, 0.75, 1.0)
+const DEFAULT_RIM := 0.35
+const PRIMED_RIM_COLOR := Color(1.0, 0.84, 0.2, 1.0)
 
 var skeleton: Skeleton3D
 var char_id := 0
@@ -25,6 +28,8 @@ var glow := Color.WHITE
 var materials: Array[ShaderMaterial] = []
 var flash := 0.0
 var flash_color := Color.WHITE
+var primed := false
+var _primed_time := 0.0
 var _clip := ""
 var _blend_left := 0.0
 var _blend_total := 0.1
@@ -146,9 +151,25 @@ func bone_position(bone: String) -> Vector3:
 
 func update_materials(delta: float) -> void:
 	flash = maxf(0.0, flash - delta * 7.0)
+	var rim_c := DEFAULT_RIM_COLOR
+	var rim_v := DEFAULT_RIM
+	var show_flash := flash
+	var show_flash_color := flash_color
+	if primed:
+		_primed_time += delta
+		var pulse := 0.5 + 0.5 * sin(_primed_time * 14.0)
+		rim_c = PRIMED_RIM_COLOR.lerp(Color(1.0, 0.96, 0.65, 1.0), pulse * 0.45)
+		rim_v = 1.25 + 0.85 * pulse
+		if show_flash <= 0.01:
+			show_flash = 0.07 + 0.05 * pulse
+			show_flash_color = PRIMED_RIM_COLOR
+	else:
+		_primed_time = 0.0
 	for m in materials:
-		m.set_shader_parameter("flash", flash)
-		m.set_shader_parameter("flash_color", flash_color)
+		m.set_shader_parameter("flash", show_flash)
+		m.set_shader_parameter("flash_color", show_flash_color)
+		m.set_shader_parameter("rim_color", rim_c)
+		m.set_shader_parameter("rim", rim_v)
 
 
 ## A frozen, glowing copy of the current pose that fades out.

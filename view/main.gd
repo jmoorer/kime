@@ -3,10 +3,10 @@ extends Node
 
 const NAMES := ["Ren", "Mei", "Goro", "Sora"]
 const BLURB := [
-	"All-rounder\nQ Afterimage Step · 1 Ki\nR Palm Burst (hold) · 2 Ki\nF Rising Fang · 1 Ki\nSuper: Hundred Fist Rush",
-	"Speed and rushdown\nQ Flicker · 1 Ki\nR Mirror Rush · 2 Ki\nF Needle Dive · 1 Ki\nSuper: Thousand Image Barrage",
-	"Grappler\nQ Iron Body (armor) · 1 Ki\nR Kiai Shout · 1 Ki\nF Giant Swing (grab) · 2 Ki\nSuper: Avalanche Press",
-	"Counterfighter\nQ Still Water (parry) · 1 Ki\nR Riposte · 2 Ki\nF Low Tide (launcher) · 1 Ki\nSuper: Ten Thousand Ripples",
+	"All-rounder\nQ Afterimage Step · 1 Focus\nR Palm Burst (hold) · 2 Focus\nF Rising Fang · 1 Focus\nSuper: Hundred Fist Rush",
+	"Speed and rushdown\nQ Flicker · 1 Focus\nR Mirror Rush · 2 Focus\nF Needle Dive · 1 Focus\nSuper: Thousand Image Barrage",
+	"Grappler\nQ Iron Body (armor) · 1 Focus\nR Kiai Shout · 1 Focus\nF Giant Swing (grab) · 2 Focus\nSuper: Avalanche Press",
+	"Counterfighter\nQ Still Water (parry) · 1 Focus\nR Riposte · 2 Focus\nF Low Tide (launcher) · 1 Focus\nSuper: Ten Thousand Ripples",
 ]
 ## Kit names as tournament styles (addendum §06), one per entry in Moves.TECHS.
 const STYLES := ["Striker", "Rushdown", "Grappler", "Counterfighter"]
@@ -17,14 +17,15 @@ MOVE  WASD around your rival · tap a direction twice to dash
 ATTACK  Left click or V ×3 string · Right click or B heavy
 VARIANTS  W+heavy ring-out blow · S+heavy launcher (hold Space to chase) · A/D+heavy sweep
 AIR  Space jump, again to double jump · Space + direction air dash · S+heavy spike
-DEFEND  Hold Shift to block · Shift + direction to dodge · dodge late for a PERFECT
+DEFEND  Hold Shift to block (late block = JUST GUARD) · Shift + direction to dodge (late dodge = PERFECT)
 THROW  E beats block · W, S, A or D with E: hurl, slam, swing left or right · press E when grabbed to break free
-KI  Q R F techniques · Q+R super · hold C to charge
+FOCUS  Earned in combat (strikes, counter-hits, Just Guard, Perfect Dodge, parries, throw breaks) · Q R F techniques · Q+R super
+KIME  Press C (1 Focus) to prime your next strike (+40% damage, Guard Shatter vs block) · free Read Kime after Perfect or Just Guard
 RECOVER  Knocked off the ring? Press Space in the air to get back
 
-Throws beat blocks. Blocks beat strikes. Strikes beat throws."""
+Throws beat blocks. Blocks beat strikes. Strikes beat throws. Kime Strike shatters block."""
 const HOTSEAT_HELP := """PLAYER 2  Arrows move · J light · K heavy · L jump · Right Shift block
-P throw · U I O techniques · U+I super · M charge"""
+P throw · U I O techniques · U+I super · M Kime"""
 
 var _match: Match
 var _sfx := Sfx.new()
@@ -319,14 +320,14 @@ func _show_guess(won: bool) -> void:
 			_button(reveal, "Continue", _after_run_fight.bind(won)), 180)
 
 
-## One line per technique key: name, Ki cost, and why it is there (starter, signature, learned).
+## One line per technique key: name, Focus cost, and why it is there (starter, signature, learned).
 func _move_lines(moves: Array, tags: Array) -> String:
 	var keys := ["Q", "R", "F", "Q+R"]
 	var lines: Array[String] = []
 	for k in 4:
 		var m := Moves.get_move(Moves.id_of(moves[k]))
 		var tag: String = tags[k] if k < 3 else ""
-		lines.append("%s  %s · %d Ki%s%s" % [keys[k], Match.move_name(moves[k]), m.cost / 100,
+		lines.append("%s  %s · %d Focus%s%s" % [keys[k], Match.move_name(moves[k]), m.cost / 100,
 			" · ki attack" if m.ki_attack else "", "  (%s)" % tag if tag != "" else ""])
 	return "\n".join(lines)
 
@@ -414,7 +415,7 @@ func _show_upgrades(offers: Array[int] = []) -> void:
 	if tech != "":
 		row.get_child(-1).queue_free() ## a watched technique takes the third card
 		var m := Moves.get_move(Moves.id_of(tech))
-		var t := _button(row, "Learn: %s\n%d Ki\n\n%s\n\n(you watched a rival use it)" % [
+		var t := _button(row, "Learn: %s\n%d Focus\n\n%s\n\n(you watched a rival use it)" % [
 			Match.move_name(tech), m.cost / 100, Match.MOVE_INFO[tech][1]],
 			_show_learn.bind(tech, offers), 300)
 		t.custom_minimum_size = Vector2(300, 220)
@@ -435,7 +436,7 @@ func _show_starter() -> void:
 		col.add_theme_constant_override("separation", 10)
 		row.add_child(col)
 		var m := Moves.get_move(Moves.id_of(move))
-		_text(col, "%s · %d Ki\n%s" % [Match.move_name(move), m.cost / 100, Match.MOVE_INFO[move][1]], 18)
+		_text(col, "%s · %d Focus\n%s" % [Match.move_name(move), m.cost / 100, Match.MOVE_INFO[move][1]], 18)
 		for k in 3:
 			var slot := k
 			_button(col, "%s over %s: %s" % [Match.move_name(move), ["Q", "R", "F"][k], Match.move_name(moves[k])],

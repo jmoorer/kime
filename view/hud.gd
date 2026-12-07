@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## Health, Ki, timer, round pips, combo counter, announcer and screen effects.
+## Health, Focus, timer, round pips, combo counter, announcer and screen effects.
 
 const SCREEN := preload("res://view/shaders/screen.gdshader")
 const NAMES := ["REN", "MEI", "GORO", "SORA"]
@@ -27,6 +27,19 @@ var training := false
 var _readout := Label.new()
 var _last_move := 0
 var _last_combo := [0, 0] ## hits, damage the dummy took in the latest combo
+
+
+static func focus_status(state: GameState, i: int, hotseat_mode: bool = false) -> String:
+	var f := state.fighters[i]
+	if f.kime_primed > 0:
+		return "KIME PRIMED"
+	if f.kime_read > 0:
+		return "READ KIME"
+	if f.ki >= Sim.super_cost(state, i):
+		return "SUPER READY  " + ("U+I" if hotseat_mode and i == 1 else "Q+R")
+	if f.ki >= Sim.KIME_PRIME_COST:
+		return "KIME READY  " + ("M" if hotseat_mode and i == 1 else "C")
+	return "FOCUS"
 
 
 static func label(text: String, size: int, color: Color = Color.WHITE, outline: int = 8) -> Label:
@@ -92,6 +105,7 @@ func announce(text: String, sub: String = "", hold: float = 1.0, color := Color(
 	_announce.text = text
 	_sub.text = sub
 	_announce.add_theme_color_override("font_color", color)
+	_sub.add_theme_color_override("font_color", color if text == "" else Color.WHITE)
 	_announce.pivot_offset = _announce.size * 0.5
 	_announce.scale = Vector2.ONE * 1.8
 	_announce.modulate.a = 1.0
@@ -134,9 +148,9 @@ func update(state: GameState, delta: float) -> void:
 	_hint.visible = not demo
 	_readout.visible = training
 	_hint.offset_top = -44 if hotseat else -24
-	_hint.text = "WASD move (double-tap dash) · LMB light · RMB heavy +W/S/A/D · Space jump · Shift block/dodge · E throw · Q R F, Q+R super · C charge · Esc"
+	_hint.text = "WASD move (double-tap dash) · LMB light · RMB heavy +W/S/A/D · Space jump · Shift block/dodge · E throw · Q R F, Q+R super · C Kime · Esc"
 	if hotseat:
-		_hint.text = "P1  WASD · LMB/V light · RMB/B heavy · Space jump · Left Shift block · E throw · Q R F, Q+R super · C charge\nP2  Arrows · J light · K heavy · L jump · Right Shift block · P throw · U I O, U+I super · M charge"
+		_hint.text = "P1  WASD · LMB/V light · RMB/B heavy · Space jump · Left Shift block · E throw · Q R F, Q+R super · C Kime\nP2  Arrows · J light · K heavy · L jump · Right Shift block · P throw · U I O, U+I super · M Kime"
 	if training:
 		_update_readout(state)
 	_bars.queue_redraw()
@@ -153,8 +167,12 @@ func _update_readout(state: GameState) -> void:
 	var text := "LAST MOVE  —"
 	if _last_move != 0:
 		var m := Moves.get_move(_last_move)
-		text = "LAST MOVE  %s\nstartup %d · active %d · recovery %d · total %d\nhitstun %d · blockstun %d · damage %d · Ki cost %d" % [
+		text = "LAST MOVE  %s\nstartup %d · active %d · recovery %d · total %d\nhitstun %d · blockstun %d · damage %d · Focus cost %d" % [
 			m.name, m.startup, m.active, m.recovery, Moves.total(m), m.hitstun, m.blockstun, m.damage, m.cost]
+	if me.kime_primed > 0:
+		text += "\nKIME PRIMED  %d ticks" % me.kime_primed
+	elif me.kime_read > 0:
+		text += "\nREAD KIME  %d ticks" % me.kime_read
 	text += "\n\nCOMBO  %d hits · %d damage" % _last_combo
 	_readout.text = text
 
@@ -202,20 +220,38 @@ func _draw_bars() -> void:
 		var align := HORIZONTAL_ALIGNMENT_LEFT if not m else HORIZONTAL_ALIGNMENT_RIGHT
 		_bars.draw_string_outline(font, Vector2(nx, 86), name, align, 200, 26, 8, Color(0.05, 0.02, 0.08))
 		_bars.draw_string(font, Vector2(nx, 86), name, align, 200, 26, Color.WHITE)
-		# Ki: one segment per 100 (5, up to 7 with scrolls) in the bottom corners
-		for k in Sim.max_ki(_state, i) / 100:
-			var x := 30.0 + k * 66.0
+		# Focus: one pip per 100 (3 base, up to 5 with scrolls) in the bottom corners
+		var pips: int = Sim.max_ki(_state, i) / 100
+		var seg_w := 74.0
+		var seg_stride := 80.0
+		var kime_gold := f.kime_primed > 0 or f.kime_read > 0
+		var pulse := 0.5 + 0.5 * sin(_time * 14.0)
+		if kime_gold:
+			_quad(26.0, 34.0 + pips * seg_stride - 6.0, size.y - 70, 32,
+				Color(1.0, 0.82, 0.2, 0.35 + 0.25 * pulse), 12, m, size.x)
+		for k in pips:
+			var x := 30.0 + k * seg_stride
 			var fill := clampf((f.ki - k * 100) / 100.0, 0.0, 1.0)
-			_quad(x, x + 60, size.y - 66, 24, Color(0.05, 0.02, 0.08, 0.85), 10, m, size.x)
+			_quad(x, x + seg_w, size.y - 66, 24, Color(0.05, 0.02, 0.08, 0.88), 10, m, size.x)
 			var kc := Color(0.2, 0.6, 1.0)
-			if fill >= 1.0:
+			if kime_gold:
+				kc = Color(1.0, 0.78, 0.2).lerp(Color(1.0, 0.97, 0.7), 0.25 + 0.35 * pulse)
+			elif fill >= 1.0:
 				kc = Color(0.35, 0.85, 1.0).lerp(Color.WHITE, 0.2 + 0.2 * sin(_time * 6.0 + k))
-			_quad(x + 4, x + 4 + 52 * fill, size.y - 62, 16, kc, 7, m, size.x)
-		var super_keys := "U+I" if hotseat and m else "Q+R"
-		var status := "SUPER READY  " + super_keys if f.ki >= Sim.super_cost(_state, i) else "KI"
+			_quad(x + 4, x + 4 + (seg_w - 8.0) * fill, size.y - 62, 16, kc, 7, m, size.x)
+		var status := focus_status(_state, i, hotseat)
+		var status_color := Color(0.7, 0.9, 1.0)
+		if f.kime_primed > 0:
+			status_color = Color(1.0, 0.86, 0.25).lerp(Color.WHITE, 0.2 + 0.3 * pulse)
+		elif f.kime_read > 0:
+			status_color = Color(1.0, 0.92, 0.45).lerp(Color.WHITE, 0.15 + 0.25 * pulse)
+		elif f.ki >= Sim.super_cost(_state, i):
+			status_color = Color(1.0, 0.78, 0.22)
+		elif f.ki >= Sim.KIME_PRIME_COST:
+			status_color = Color(1.0, 0.88, 0.48)
 		var kx := 36.0 if not m else size.x - 336.0
 		_bars.draw_string_outline(font, Vector2(kx, size.y - 74), status, align, 300, 18, 6, Color(0.05, 0.02, 0.08))
-		_bars.draw_string(font, Vector2(kx, size.y - 74), status, align, 300, 18, Color(0.7, 0.9, 1.0))
+		_bars.draw_string(font, Vector2(kx, size.y - 74), status, align, 300, 18, status_color)
 	if training:
 		return
 	var secs := str(ceili(_state.timer / 60.0))
