@@ -8,6 +8,7 @@ signal finished(winner: int)
 const TICK_SEC := 1.0 / Sim.TICKS_PER_SECOND
 const MAX_TICKS_PER_FRAME := 4 ## avoid a spiral of death after a stall
 const A := FighterState.Action
+const KIME_GOLD := Color(1.0, 0.84, 0.22)
 ## Every technique's on-screen name and one-line description (move list, announcer).
 const MOVE_INFO := {
 	"ren_step": ["Afterimage Step", "short teleport dodge"],
@@ -69,6 +70,7 @@ var hitboxes := HitboxView.new()
 var views: Array[FighterView] = []
 var _trails: Array = []
 var _auras: Array[CPUParticles3D] = []
+var _aura_mats: Array[StandardMaterial3D] = []
 var _orbs := {}
 var _accum := 0.0
 var _clock := [0.0, 0.0]
@@ -142,7 +144,15 @@ func _training() -> bool:
 func reset() -> void:
 	state = _new_state()
 	prev_state = state
+	_clear_view_fx()
 	camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
+
+
+func _clear_view_fx() -> void:
+	for v in views:
+		v.primed = false
+		v.flash = 0.0
+		v.update_materials(0.0)
 
 
 ## Two humans on one keyboard.
@@ -159,6 +169,7 @@ func _make_aura(v: FighterView) -> CPUParticles3D:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = Color(v.glow, 0.8)
+	_aura_mats.append(m)
 	mesh.material = m
 	p.mesh = mesh
 	p.amount = 36
@@ -257,11 +268,16 @@ func _render(delta: float, alpha: float) -> void:
 			_clock[i] += delta
 		var pose := AnimMap.pose(state, i, _clock[i])
 		v.apply(pose, 0.0 if frozen else delta, f.pos_y > 0)
+		var kime_active := f.kime_primed > 0 or f.kime_read > 0 or f.kime_strike != 0 or f.action == A.CHARGE
+		var super_freeze := state.freeze > 0 and state.freeze_owner == i
+		var super_move: bool = f.action == A.ATTACK and Moves.get_move(f.move_id).super
+		var ki_charging := _update_charge(i, pos)
+		v.primed = kime_active
 		v.update_materials(delta)
 		_update_trail(i, pose, delta)
-		var charging := f.action == A.CHARGE or (state.freeze > 0 and state.freeze_owner == i)
-		var super_move: bool = f.action == A.ATTACK and Moves.get_move(f.move_id).super
-		_auras[i].emitting = _update_charge(i, pos) or charging or super_move
+		_aura_mats[i].albedo_color = Color(KIME_GOLD, 0.85) \
+			if kime_active and not super_move and not super_freeze and not ki_charging else Color(v.glow, 0.8)
+		_auras[i].emitting = ki_charging or kime_active or super_freeze or super_move
 		_auras[i].position = pos
 		_ghost_timer[i] -= delta
 		_ghost_left[i] -= delta
@@ -270,8 +286,6 @@ func _render(delta: float, alpha: float) -> void:
 		if (rushing or _ghost_left[i] > 0.0) and _ghost_timer[i] <= 0.0 and not frozen:
 			_ghost_timer[i] = 0.08
 			v.spawn_ghost(vfx, v.glow, 0.25)
-		if charging and Engine.get_process_frames() % 36 == 0:
-			sfx.play("charge", -8.0)
 	_update_orbs(delta)
 	if hitboxes.visible:
 		hitboxes.update(state)
@@ -307,6 +321,7 @@ func _hands(i: int, pos: Vector3) -> Vector3:
 func _update_trail(i: int, pose: Dictionary, delta: float) -> void:
 	var f := state.fighters[i]
 	var trail: Vfx.Trail = _trails[i]
+	trail.color = KIME_GOLD if f.kime_strike != 0 else views[i].glow
 	if f.action == A.ATTACK and state.hitstop == 0 and LIMBS.has(pose.clip):
 		var m := Moves.get_move(f.move_id)
 		if f.move_tick >= m.startup - 5 and f.move_tick <= m.startup + m.active + 4:
@@ -480,17 +495,69 @@ func _on_event(e: Dictionary) -> void:
 			vfx.block(pos, 3)
 			hud.announce("", "THROW BREAK", 0.5)
 			sfx.play("perfect", quiet - 3.0)
+		&"kime_prime":
+			var at := _world(state.fighters[who])
+			views[who].flash = 0.9
+			views[who].flash_color = KIME_GOLD
+			vfx.quad(at + Vector3.UP * 1.1, KIME_GOLD, 0, 0.5, 2.8, 0.28)
+			vfx.quad(at + Vector3.UP * 0.9, Color(1.0, 0.96, 0.7), 1, 0.3, 3.0, 0.32)
+			vfx.particles(at + Vector3.UP, KIME_GOLD, 14, 5.5, Vector3(0.03, 0.18, 0.03), 0.3, 2.0)
+			sfx.play("charge", quiet - 1.0, 0.06)
+			sfx.play("burst", quiet - 6.0)
+		&"kime_hit":
+			vfx.quad(pos, KIME_GOLD, 0, 0.8, 3.6, 0.24)
+			vfx.quad(pos, Color(1.0, 0.96, 0.72), 1, 0.35, 4.8, 0.32)
+			vfx.particles(pos, KIME_GOLD, 22, 8.0, Vector3(0.035, 0.26, 0.035), 0.35)
+			views[1 - who].flash = 0.9
+			views[1 - who].flash_color = KIME_GOLD
+			views[who].flash = maxf(views[who].flash, 0.4)
+			views[who].flash_color = KIME_GOLD
+			camera.add_shake(0.55)
+			camera.punch = maxf(camera.punch, 0.75)
+			hud.lines = maxf(hud.lines, 0.85)
+			hud.flash = maxf(hud.flash, 0.18)
+			hud.announce("", "KIME!", 0.45, KIME_GOLD)
+			sfx.play("burst", quiet - 1.0)
+			sfx.play("hit_heavy", quiet)
+		&"guard_shatter":
+			vfx.shockwave(_world(state.fighters[who]), KIME_GOLD, 3.4)
+			vfx.quad(pos, Color(1.0, 0.72, 0.2), 0, 0.8, 3.8, 0.3)
+			vfx.quad(pos, Color(0.5, 0.85, 1.0), 1, 0.3, 4.5, 0.35)
+			vfx.particles(pos, Color(0.55, 0.88, 1.0), 26, 8.5, Vector3(0.08, 0.08, 0.08), 0.5, -11.0, false)
+			views[who].flash = 1.0
+			views[who].flash_color = Color(1.0, 0.72, 0.22)
+			camera.add_shake(0.65)
+			camera.punch = maxf(camera.punch, 0.65)
+			hud.lines = maxf(hud.lines, 0.9)
+			hud.flash = maxf(hud.flash, 0.25)
+			hud.announce("GUARD SHATTER!", "", 0.65, KIME_GOLD)
+			sfx.play("burst", quiet)
+			sfx.play("thud", quiet + 1.0)
+		&"just_guard":
+			vfx.quad(pos, Color(0.6, 0.95, 1.0), 1, 0.35, 3.2, 0.28)
+			vfx.quad(pos, KIME_GOLD, 0, 0.45, 2.0, 0.2)
+			views[who].flash = 0.85
+			views[who].flash_color = Color(0.75, 0.96, 1.0)
+			hud.announce("", "JUST GUARD", 0.45, Color(0.65, 0.95, 1.0))
+			sfx.play("perfect", quiet - 1.0)
+		&"counter_hit":
+			vfx.quad(pos, Color(1.0, 0.42, 0.2), 0, 0.6, 2.8, 0.22)
+			vfx.particles(pos, Color(1.0, 0.52, 0.2), 16, 7.5, Vector3(0.03, 0.22, 0.03), 0.28)
+			camera.add_shake(0.25)
+			hud.announce("", "COUNTER!", 0.45, Color(1.0, 0.55, 0.25))
 		&"no_ki":
 			if (who == 0 or _hotseat()) and not demo:
-				hud.announce("", ("P%d: " % (who + 1) if _hotseat() else "") + "not enough Ki", 0.35)
+				hud.announce("", ("P%d: " % (who + 1) if _hotseat() else "") + "not enough Focus", 0.35)
 				sfx.play("no_ki")
 		&"fight":
 			if not demo:
 				hud.announce("FIGHT!", "", 0.45)
 				sfx.play("gong", -2.0)
 		&"training_reset":
+			_clear_view_fx()
 			camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
 		&"round_start":
+			_clear_view_fx()
 			camera.snap(_world(state.fighters[0]), _world(state.fighters[1]))
 			if not demo:
 				_announce_round()
