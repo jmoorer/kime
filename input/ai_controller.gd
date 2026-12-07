@@ -407,7 +407,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 			and not _saving and not opp.airborne()
 		match _pick({&"palm": 24 if palm != 0 else 0, &"light": 40, &"launcher": 12, &"sweep": 8, &"smash": 8 + (_pct("edge", 18) if edge_of(opp) < 2500 else 0),
 				&"throw": 8 + (30 if blocking else 0), &"guard": 8 + difficulty * 3, &"back": 8, &"circle": 6,
-				&"kime": [4, 12, 24][difficulty] if can_kime else 0,
+				&"kime": [3, 9, 16][difficulty] if can_kime else 0,
 				&"sidestep": _bonus("sidestep")}):
 			&"light":
 				_press(I.LIGHT, 9)
@@ -478,7 +478,7 @@ func _kime_tech(state: GameState, me: FighterState, dist: int, reserve_ki: int =
 
 
 func _queue_throw(me: FighterState, opp: FighterState, reserve_ki: int = 0) -> void:
-	if me.char_id == 2 and me.ki - reserve_ki >= 200 and not _saving:
+	if reserve_ki == 0 and me.char_id == 2 and me.ki >= 200 and not _saving:
 		_press(I.TECH_3, 30) ## Goro's command grab
 		return
 	var mask := _throw_mask(me, opp)
@@ -492,7 +492,7 @@ func _queue_kime_strike(state: GameState, me: FighterState, opp: FighterState, d
 		blocking: bool, reserve_ki: int = 0, allow_throw: bool = true) -> void:
 	var tech_btn := _kime_tech(state, me, dist, reserve_ki)
 	if allow_throw and dist <= 1300 and opp.action != A.HITSTUN \
-			and _roll(_chance("throw", 20 if blocking else 22)):
+			and _roll(_chance("throw", 18 if blocking else 20)):
 		_queue_throw(me, opp, reserve_ki)
 		return
 	if blocking:
