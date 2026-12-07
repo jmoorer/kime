@@ -594,18 +594,21 @@ func test_focus_bar_three_to_five() -> bool:
 	return true
 
 
-## Between 2 segments and the super's cost the AI may save: techniques are held back, the super is not.
+## Between 2 segments and the super's cost the AI may save: techniques and Kime Prime are held back, the super is not.
 func test_ai_saves_for_super() -> bool:
 	var s := _fight(2200)
 	var ai := AIController.new()
 	ai.fighter_index = 0
 	ai._saving = true
 	assert_eq(ai._out(s, I.TECH_2, 2200).buttons, 0, "saving drops a technique press")
+	assert_eq(ai._out(s, I.CHARGE, 1300).buttons, 0, "saving drops Kime Prime press")
 	assert_eq(ai._out(s, I.TECH_1 | I.TECH_2, 2200).buttons, I.TECH_1 | I.TECH_2, "but not the super")
 	ai._saving = false
 	ai._last_out = 0
-	assert_eq(ai._out(s, I.TECH_2, 2200).buttons, I.TECH_2, "not saving: it fires")
-	# the roll happens once on reaching 2 segments and ends at the super's cost
+	assert_eq(ai._out(s, I.TECH_2, 2200).buttons, I.TECH_2, "not saving: technique fires")
+	ai._last_out = 0
+	assert_eq(ai._out(s, I.CHARGE, 1300).buttons, I.CHARGE, "not saving: Kime Prime fires")
+	# the roll happens once on reaching 2 segments and ends at the super's cost (300)
 	s.fighters[0].ki = 250
 	ai._save_rolled = false
 	ai.decide(s)
@@ -1982,4 +1985,231 @@ func test_kime_serialization_and_round_reset() -> bool:
 	rn = _go(rn, 0, 0, Sim.ROUND_END_TICKS + 40)
 	assert_eq([rn.fighters[0].kime_primed, rn.fighters[0].kime_read, rn.fighters[0].kime_strike],
 		[0, 0, 0], "kime state resets between rounds")
+	return true
+
+
+func test_ai_no_passive_charge() -> bool:
+	# 1. Long range (dist > 3400): AI never presses/holds I.CHARGE to passively build Focus.
+	var long_range_charges := 0
+	for p in AIController.PERSONALITIES.size():
+		for kit in [0, 2]: # Ren and Goro (Goro previously had style charge weight)
+			var s := _fight(5600, [kit, 0])
+			s.fighters[0].ki = 50
+			var ai := AIController.new()
+			ai.fighter_index = 0
+			ai.difficulty = AIController.Difficulty.NORMAL
+			ai.personality = p
+			ai.rng = 100 + p * 17 + kit * 5
+			for t in 180:
+				# Keep fighters past 3400 mm so AI stays in long-range neutral
+				if Sim._dist(s.fighters[0], s.fighters[1]) < 4000:
+					s.fighters[0].pos_x = -2600
+					s.fighters[1].pos_x = 2600
+				var inp := ai.decide(s)
+				if inp.held(I.CHARGE):
+					long_range_charges += 1
+				var frames: Array[InputFrame] = [inp, I.new(0)]
+				s = Sim.step(s, frames)
+	assert_eq(long_range_charges, 0, "AI never charges passively at long range (dist > 3400)")
+	# 2. Opponent knocked down at range: AI never holds I.CHARGE passively.
+	var kd_charges := 0
+	for seed in 8:
+		var s := _fight(4400, [seed % 4, 0])
+		s.fighters[0].ki = 50
+		s.fighters[1].action = A.KNOCKDOWN
+		var ai := AIController.new()
+		ai.fighter_index = 0
+		ai.difficulty = seed % 3
+		ai.personality = seed % AIController.PERSONALITIES.size()
+		ai.rng = 500 + seed * 19
+		for t in 60:
+			var inp := ai.decide(s)
+			if inp.held(I.CHARGE):
+				kd_charges += 1
+			var frames: Array[InputFrame] = [inp, I.new(0)]
+			s = Sim.step(s, frames)
+	assert_eq(kd_charges, 0, "AI never holds I.CHARGE passively during opponent knockdown")
+	return true
+
+
+func test_ai_purposeful_kime_prime() -> bool:
+	# 1. Guard pressure: Hard AI primes Kime (single tap) against a blocking opponent and shatters guard.
+	var guard_primes := 0
+	var guard_shatters := 0
+	var held_charge_ticks := 0
+	for seed in 8:
+		var s := _fight(1300, [0, 0])
+		s.fighters[0].ki = 150
+		# Let opponent establish block so AI's reaction-delayed history sees A.BLOCK
+		s = _go(s, 0, I.BLOCK, 12)
+		var ai := AIController.new()
+		ai.fighter_index = 0
+		ai.difficulty = AIController.Difficulty.HARD
+		ai.rng = 300 + seed * 29
+		var prev_charge := false
+		var saw_prime := false
+		var saw_shatter := false
+		for t in 80:
+			var inp := ai.decide(s)
+			if s.hitstop == 0 and s.freeze == 0:
+				var cur_charge := inp.held(I.CHARGE)
+				if cur_charge and prev_charge:
+					held_charge_ticks += 1
+				prev_charge = cur_charge
+			var frames: Array[InputFrame] = [inp, I.new(I.BLOCK)]
+			s = Sim.step(s, frames)
+			for e in s.events:
+				if e.type == &"kime_prime" and e.who == 0:
+					saw_prime = true
+				elif e.type == &"guard_shatter" and e.who == 1:
+					saw_shatter = true
+		if saw_prime:
+			guard_primes += 1
+		if saw_shatter:
+			guard_shatters += 1
+	assert_eq(held_charge_ticks, 0, "Kime Prime is always a single tap, never held")
+	assert_eq(guard_primes >= 5, true, "Hard AI primes Kime against blocking opponent (%d/8)" % guard_primes)
+	assert_eq(guard_shatters >= 4, true, "Hard AI follows Kime Prime into Guard Shatter (%d/8)" % guard_shatters)
+
+	# 2. Light-hit cancel: Hard AI cancels a connected light hit into Kime Prime + Kime Strike.
+	var light_cancel_primes := 0
+	var light_cancel_hits := 0
+	for seed in 8:
+		var s := _fight(950, [0, 0])
+		s.fighters[0].ki = 150
+		s = _go(s, I.LIGHT)
+		for t in 15:
+			if s.fighters[0].connected == 1 and s.hitstop == 0:
+				break
+			s = _go(s, 0)
+		var ai := AIController.new()
+		ai.fighter_index = 0
+		ai.difficulty = AIController.Difficulty.HARD
+		ai.personality = 1 # Aggressive
+		ai.rng = 700 + seed * 37
+		var canceled_from_light := false
+		var landed_kime := false
+		for t in 60:
+			var was_light := s.fighters[0].action == A.ATTACK and s.fighters[0].connected == 1
+			var inp := ai.decide(s)
+			var frames: Array[InputFrame] = [inp, I.new(0)]
+			s = Sim.step(s, frames)
+			for e in s.events:
+				if e.type == &"kime_prime" and e.who == 0 and was_light:
+					canceled_from_light = true
+				elif e.type == &"kime_hit" and e.who == 0:
+					landed_kime = true
+		if canceled_from_light:
+			light_cancel_primes += 1
+		if landed_kime:
+			light_cancel_hits += 1
+	assert_eq(light_cancel_primes >= 4, true, "Hard AI cancels connected light into Kime Prime (%d/8)" % light_cancel_primes)
+	assert_eq(light_cancel_hits >= 4, true, "Hard AI converts light-cancel Kime Prime into Kime Strike (%d/8)" % light_cancel_hits)
+
+	# 3. Difficulty scaling: Hard AI primes decisively more often than Easy AI against a blocker.
+	var primes_by_diff := [0, 0]
+	for idx in 2:
+		var diff: int = [AIController.Difficulty.EASY, AIController.Difficulty.HARD][idx]
+		for seed in 12:
+			var s := _fight(1300, [0, 0])
+			s.fighters[0].ki = 150
+			s = _go(s, 0, I.BLOCK, 30)
+			var ai := AIController.new()
+			ai.fighter_index = 0
+			ai.difficulty = diff
+			ai.rng = 900 + seed * 41
+			for t in 45:
+				var inp := ai.decide(s)
+				var frames: Array[InputFrame] = [inp, I.new(I.BLOCK)]
+				s = Sim.step(s, frames)
+				var primed := false
+				for e in s.events:
+					if e.type == &"kime_prime" and e.who == 0:
+						primed = true
+				if primed:
+					primes_by_diff[idx] += 1
+					break
+	assert_eq(primes_by_diff[1] > primes_by_diff[0], true,
+		"Hard AI primes more than Easy AI (%d vs %d)" % [primes_by_diff[1], primes_by_diff[0]])
+	return true
+
+
+func test_ai_converts_read_kime_and_primed() -> bool:
+	# 1. Free Read Kime after Just Guard (ki == 35 < 100): Hard AI converts immediately into Kime Strike,
+	# even if it was mid-block plan, and never presses I.CHARGE.
+	var jg_converts := 0
+	var jg_charges := 0
+	for seed in 6:
+		var s := _after_just_guard([0, 0])
+		# Keep close enough for counter-strike after pushback
+		s.fighters[0].pos_x = -500
+		s.fighters[1].pos_x = 500
+		var ai := AIController.new()
+		ai.fighter_index = 1
+		ai.difficulty = AIController.Difficulty.HARD
+		ai.rng = 1100 + seed * 31
+		var hit_kime := false
+		for t in 80:
+			var inp := ai.decide(s)
+			if inp.held(I.CHARGE):
+				jg_charges += 1
+			var frames: Array[InputFrame] = [I.new(0), inp]
+			s = Sim.step(s, frames)
+			for e in s.events:
+				if e.type == &"kime_hit" and e.who == 1:
+					hit_kime = true
+		if hit_kime:
+			jg_converts += 1
+	assert_eq(jg_charges, 0, "Just Guard Read Kime never presses I.CHARGE")
+	assert_eq(jg_converts, 6, "Hard AI converts every Just Guard Read Kime into Kime Strike (%d/6)" % jg_converts)
+
+	# 2. Free Read Kime after Perfect Dodge (ki == 60 < 100): Hard AI converts into Kime Strike.
+	var pd_converts := 0
+	var pd_charges := 0
+	for seed in 6:
+		var s := _after_perfect_dodge([0, 0])
+		s.fighters[0].pos_x = -500
+		s.fighters[0].pos_z = 0
+		s.fighters[1].pos_x = 500
+		s.fighters[1].pos_z = 0
+		var ai := AIController.new()
+		ai.fighter_index = 1
+		ai.difficulty = AIController.Difficulty.HARD
+		ai.rng = 1300 + seed * 43
+		var hit_kime := false
+		for t in 80:
+			var inp := ai.decide(s)
+			if inp.held(I.CHARGE):
+				pd_charges += 1
+			var frames: Array[InputFrame] = [I.new(0), inp]
+			s = Sim.step(s, frames)
+			for e in s.events:
+				if e.type == &"kime_hit" and e.who == 1:
+					hit_kime = true
+		if hit_kime:
+			pd_converts += 1
+	assert_eq(pd_charges, 0, "Perfect Dodge Read Kime never presses I.CHARGE")
+	assert_eq(pd_converts, 6, "Hard AI converts every Perfect Dodge Read Kime into Kime Strike (%d/6)" % pd_converts)
+
+	# 3. Already paid-primed (kime_primed > 0, ki == 0): Hard AI prioritizes converting into Kime Strike.
+	var primed_converts := 0
+	for seed in 6:
+		var s := _fight(1200, [0, 0])
+		s.fighters[0].kime_primed = 100
+		s.fighters[0].ki = 0
+		var ai := AIController.new()
+		ai.fighter_index = 0
+		ai.difficulty = AIController.Difficulty.HARD
+		ai.rng = 1500 + seed * 47
+		var hit_kime := false
+		for t in 80:
+			var inp := ai.decide(s)
+			var frames: Array[InputFrame] = [inp, I.new(0)]
+			s = Sim.step(s, frames)
+			for e in s.events:
+				if e.type == &"kime_hit" and e.who == 0:
+					hit_kime = true
+		if hit_kime:
+			primed_converts += 1
+	assert_eq(primed_converts >= 5, true, "Hard AI prioritizes converting kime_primed into Kime Strike (%d/6)" % primed_converts)
 	return true
