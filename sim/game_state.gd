@@ -8,7 +8,7 @@ const FIELDS: Array[StringName] = [
 	&"tick", &"rng_state", &"phase", &"phase_tick", &"round_num", &"rounds_to_win", &"timer", &"hitstop",
 	&"freeze", &"freeze_owner", &"round_winner", &"round_reason", &"match_winner",
 ]
-const PROJECTILE_STRIDE := 9 ## active, owner, x, y, z, vx, vz, life, damage
+const PROJECTILE_STRIDE := 10 ## active, owner, x, y, z, vx, vz, life, damage, kime
 const MAX_PROJECTILES := 4
 
 var tick: int = 0

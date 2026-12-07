@@ -1485,3 +1485,501 @@ func test_match_round_label_scales_with_rounds_to_win() -> bool:
 	var one_cfg := Match.state_from_config({"seed": 1, "chars": [0, 1], "rounds_to_win": 1})
 	assert_eq(one_cfg.rounds_to_win, 1, "match config forwards rounds_to_win = 1")
 	return true
+
+
+func test_kime_prime_activation() -> bool:
+	# Activate from IDLE with 100 Focus: spends 100, 8-tick A.CHARGE flash -> A.IDLE, kime_primed = 150, emits kime_prime
+	var s := _fight(4000)
+	s.fighters[0].ki = 100
+	s = _go(s, I.CHARGE)
+	assert_eq(s.fighters[0].ki, 0, "kime prime spends 100 Focus")
+	assert_eq(s.fighters[0].action, A.CHARGE, "kime prime enters A.CHARGE flash")
+	assert_eq(s.fighters[0].kime_primed, 150, "kime prime sets 150 primed ticks")
+	var kp := _raw_events.filter(func(e: Dictionary) -> bool: return e.type == &"kime_prime")
+	assert_eq(kp.size(), 1, "kime_prime event emitted once")
+	if kp.size() > 0:
+		assert_eq(kp[0].who, 0, "kime_prime who is activating fighter")
+	s = _go(s, 0, 0, 7)
+	assert_eq(s.fighters[0].action, A.CHARGE, "still in A.CHARGE on tick 8 of flash")
+	s = _go(s, 0, 0, 1)
+	assert_eq(s.fighters[0].action, A.IDLE, "returns to A.IDLE after 8-tick flash")
+	# Ticks down to 0 over 150 active FIGHT ticks (8 have passed since activation, 142 left)
+	assert_eq(s.fighters[0].kime_primed, 142, "kime_primed counts down each active FIGHT tick")
+	s = _go(s, 0, 0, 141)
+	assert_eq(s.fighters[0].kime_primed, 1, "1 primed tick left before expiry")
+	s = _go(s, 0, 0, 1)
+	assert_eq(s.fighters[0].kime_primed, 0, "kime_primed expires after 150 ticks")
+	# Activate from BLOCK
+	s = _fight(4000)
+	s.fighters[0].ki = 100
+	s = _go(s, I.BLOCK, 0, 3)
+	assert_eq(s.fighters[0].action, A.BLOCK, "in block before priming")
+	s = _go(s, I.BLOCK | I.CHARGE)
+	assert_eq([s.fighters[0].action, s.fighters[0].ki, s.fighters[0].kime_primed], [A.CHARGE, 0, 150],
+		"kime prime activates from A.BLOCK")
+	assert_eq(_events.count(&"kime_prime"), 1, "kime_prime emitted from block")
+	# Activate from connected light hit (buffered during hitstop)
+	s = _fight(1300)
+	s.fighters[0].ki = 100
+	s = _go(s, I.LIGHT)
+	s = _go(s, 0, 0, 7) # l1 hits on tick 7 -> hitstop active
+	assert_eq(s.fighters[0].connected, 1, "light connected")
+	assert_eq(s.hitstop > 0, true, "in hitstop after light hit")
+	s = _go(s, I.CHARGE) # press during hitstop
+	s = _go(s, 0, 0, 4) # clear hitstop -> should cancel directly into A.CHARGE
+	assert_eq(s.fighters[0].action, A.CHARGE, "connected light cancels into kime prime")
+	assert_eq(s.fighters[0].kime_primed > 140, true, "kime primed from light cancel")
+	assert_eq(_events.count(&"kime_prime"), 1, "kime_prime emitted from light cancel")
+	# Activate from connected light on block
+	s = _fight(1300)
+	s.fighters[0].ki = 100
+	s = _go(s, 0, I.BLOCK, 5)
+	s = _go(s, I.LIGHT, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 7)
+	assert_eq(s.fighters[0].connected, 2, "light blocked")
+	s = _go(s, I.CHARGE, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 4)
+	assert_eq(s.fighters[0].action, A.CHARGE, "blocked light cancels into kime prime")
+	# Rejected on < 100 Focus
+	s = _fight(4000)
+	s.fighters[0].ki = 99
+	s = _go(s, I.CHARGE)
+	assert_eq([s.fighters[0].action, s.fighters[0].ki, s.fighters[0].kime_primed], [A.IDLE, 99, 0],
+		"kime prime rejected below 100 Focus")
+	assert_eq(_events.count(&"kime_prime"), 0, "no kime_prime below 100 Focus")
+	assert_eq(_events.count(&"no_ki"), 1, "no_ki emitted below 100 Focus")
+	# Rejected when already primed
+	s = _fight(4000)
+	s.fighters[0].ki = 200
+	s = _go(s, I.CHARGE)
+	s = _go(s, 0, 0, 10)
+	assert_eq(s.fighters[0].action, A.IDLE, "back to idle while still primed")
+	s = _go(s, I.CHARGE)
+	assert_eq(s.fighters[0].action, A.IDLE, "cannot re-prime while already primed")
+	assert_eq(s.fighters[0].ki, 100, "second prime does not spend Focus")
+	assert_eq(_events.count(&"kime_prime"), 1, "still only one kime_prime event")
+	# Rejected on whiffed light
+	s = _fight(4000)
+	s.fighters[0].ki = 100
+	s = _go(s, I.LIGHT)
+	s = _go(s, 0, 0, 7)
+	assert_eq(s.fighters[0].connected, 0, "light whiffed")
+	s = _go(s, I.CHARGE)
+	s = _go(s, 0, 0, 2)
+	assert_eq(s.fighters[0].action, A.ATTACK, "whiffed light refuses kime prime cancel")
+	assert_eq([s.fighters[0].ki, s.fighters[0].kime_primed], [100, 0], "whiffed light spends no Focus")
+	return true
+
+
+## Steps until the first `&"hit"` event is recorded, returning the exact impact state.
+func _until_hit(s: GameState, max_ticks: int = 120) -> GameState:
+	for t in max_ticks:
+		s = _go(s, 0)
+		if _events.has(&"hit"):
+			return s
+	return s
+
+
+func test_kime_strike_heavy_throw_tech_and_guardrail() -> bool:
+	# Helper to compare a primed vs unprimed move at exact impact tick
+	var cases := [
+		["heavy", 1300, [0, 1], 0, I.HEAVY, 70, 98, 7, 13],
+		["heavy_f", 1300, [0, 1], 0, I.FORWARD | I.HEAVY, 80, 112, 9, 15],
+		["throw", 1300, [0, 1], 0, I.THROW, 120, 168, 8, 14],
+		["ren_fang", 1300, [0, 1], 100, I.TECH_3, 100, 140, 10, 16],
+		["ren_burst", 2500, [0, 1], 200, I.TECH_2, 130, 182, 9, 15],
+	]
+	for c: Array in cases:
+		var label: String = c[0]
+		var gap: int = c[1]
+		var chars: Array = c[2]
+		var tech_cost: int = c[3]
+		var btn: int = c[4]
+		var base_dmg: int = c[5]
+		var kime_dmg: int = c[6]
+		var base_hs: int = c[7]
+		var kime_hs: int = c[8]
+		# Unprimed baseline
+		var base := _fight(gap, chars)
+		base.fighters[0].ki = tech_cost
+		base = _go(base, btn)
+		base = _until_hit(base)
+		var base_vel := [base.fighters[1].vel_x, base.fighters[1].vel_y, base.fighters[1].vel_z]
+		assert_eq(1000 - base.fighters[1].health, base_dmg, label + " baseline damage")
+		assert_eq(base.hitstop, base_hs, label + " baseline hitstop")
+		assert_eq(_events.count(&"kime_hit"), 0, label + " baseline emits no kime_hit")
+		# Primed Kime Strike
+		var ks := _fight(gap, chars)
+		ks.fighters[0].ki = 100 + tech_cost
+		ks = _go(ks, I.CHARGE)
+		ks = _go(ks, 0, 0, 8) # finish prime flash
+		assert_eq(ks.fighters[0].action, A.IDLE, label + " ready after prime flash")
+		_events.clear()
+		_raw_events.clear()
+		ks = _go(ks, btn)
+		ks = _until_hit(ks)
+		var kime_vel := [ks.fighters[1].vel_x, ks.fighters[1].vel_y, ks.fighters[1].vel_z]
+		assert_eq(1000 - ks.fighters[1].health, kime_dmg, label + " kime +40% damage")
+		assert_eq(ks.hitstop, kime_hs, label + " kime +6 hitstop")
+		assert_eq(kime_vel, base_vel, label + " kime knockback matches non-kime exactly")
+		assert_eq(ks.fighters[0].kime_primed, 0, label + " consumes kime_primed")
+		var kh := _raw_events.filter(func(e: Dictionary) -> bool: return e.type == &"kime_hit")
+		assert_eq(kh.size(), 1, label + " emits kime_hit")
+		if kh.size() > 0:
+			assert_eq([kh[0].who, kh[0].damage, kh[0].has("pos")], [0, kime_dmg, true],
+				label + " kime_hit payload")
+	# Projectile tech pool_shot: consumes kime_primed on spawn and carries kime flag in flight
+	var ps := _fight(3000, [0, 1])
+	var m_shot := FighterModifiers.new()
+	m_shot.techs = ["pool_shot", "", ""]
+	ps.mods = [m_shot, FighterModifiers.new()]
+	ps.fighters[0].ki = 200
+	ps = _go(ps, I.CHARGE)
+	ps = _go(ps, 0, 0, 8)
+	_events.clear()
+	_raw_events.clear()
+	ps = _go(ps, I.TECH_1)
+	for t in 15:
+		ps = _go(ps, 0)
+		if ps.projectiles[0] != 0:
+			break
+	assert_eq(ps.projectiles[0] != 0, true, "pool_shot projectile spawned")
+	assert_eq(ps.projectiles[9], 1, "pool_shot carries kime=1 in flight")
+	assert_eq(ps.fighters[0].kime_primed, 0, "projectile spawn consumes kime_primed")
+	ps = _until_hit(ps)
+	assert_eq(1000 - ps.fighters[1].health, 84, "kime pool_shot deals 60*140/100=84 damage")
+	assert_eq(ps.hitstop, 12, "kime pool_shot deals 6+6=12 hitstop")
+	assert_eq(_events.count(&"kime_hit"), 1, "kime pool_shot emits kime_hit")
+	# Light normal does NOT consume kime_primed
+	var s := _fight(1300)
+	s.fighters[0].ki = 100
+	s = _go(s, I.CHARGE)
+	s = _go(s, 0, 0, 8)
+	_events.clear()
+	s = _go(s, I.LIGHT)
+	s = _until_hit(s)
+	assert_eq(1000 - s.fighters[1].health, 30, "light deals normal damage while primed")
+	assert_eq(s.fighters[0].kime_primed > 100, true, "light does not consume kime_primed")
+	assert_eq(_events.count(&"kime_hit"), 0, "light emits no kime_hit")
+	# Super does NOT consume kime_primed
+	s = _fight(1300)
+	var well := FighterModifiers.new()
+	well.max_ki_bonus = 100
+	s.mods = [well, FighterModifiers.new()]
+	s.fighters[0].ki = 400
+	s = _go(s, I.CHARGE)
+	s = _go(s, 0, 0, 8)
+	_events.clear()
+	s = _go(s, I.TECH_1 | I.TECH_2)
+	s = _go(s, 0, 0, 160)
+	assert_eq(_events.has(&"super"), true, "super activated while primed")
+	assert_eq(_events.count(&"kime_hit"), 0, "super does not trigger kime_hit")
+	assert_eq(s.fighters[0].kime_primed > 0, true, "super does not consume kime_primed")
+	# Pure utility techs (ren_step teleport, ct_stance) do NOT consume kime_primed
+	s = _fight(3000, [0, 1])
+	s.fighters[0].ki = 200
+	s = _go(s, I.CHARGE)
+	s = _go(s, 0, 0, 8)
+	s = _go(s, I.TECH_1) # ren_step teleport
+	s = _go(s, 0, 0, 20)
+	assert_eq(s.fighters[0].kime_primed > 100, true, "teleport utility tech does not consume kime_primed")
+	s = _fight(3000, [3, 0])
+	s.fighters[0].ki = 200
+	s = _go(s, I.CHARGE)
+	s = _go(s, 0, 0, 8)
+	s = _go(s, I.TECH_1) # ct_stance
+	s = _go(s, 0, 0, 50)
+	assert_eq(s.fighters[0].kime_primed > 70, true, "counter stance utility tech does not consume kime_primed")
+	# Whiffed melee heavy does NOT waste kime_primed
+	s = _fight(4000)
+	s.fighters[0].ki = 100
+	s = _go(s, I.CHARGE)
+	s = _go(s, 0, 0, 8)
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 45)
+	assert_eq(s.fighters[0].action, A.IDLE, "whiffed heavy recovered")
+	assert_eq(s.fighters[0].kime_primed > 80, true, "whiffed heavy preserves kime_primed")
+	return true
+
+
+func _until_event(s: GameState, target: StringName, b_input: int = 0, max_ticks: int = 120) -> GameState:
+	for t in max_ticks:
+		s = _go(s, 0, b_input)
+		if _events.has(target):
+			return s
+	return s
+
+
+func test_guard_shatter_melee_and_projectile() -> bool:
+	# Blocked Kime melee strikes (heavy, heavy_f) trigger Guard Shatter with less pushback than normal block
+	for pair: Array in [["heavy", I.HEAVY], ["heavy_f", I.FORWARD | I.HEAVY]]:
+		var label: String = pair[0]
+		var btn: int = pair[1]
+		# Normal block baseline
+		var nb := _fight(1300)
+		nb = _go(nb, 0, I.BLOCK, 8)
+		nb = _go(nb, btn, I.BLOCK)
+		nb = _until_event(nb, &"block", I.BLOCK)
+		var normal_push := nb.fighters[1].vel_x
+		assert_eq(nb.fighters[1].action, A.BLOCKSTUN, label + " normal block enters BLOCKSTUN")
+		# Kime Strike into held block -> Guard Shatter
+		var gs := _fight(1300)
+		gs.fighters[0].ki = 100
+		gs = _go(gs, I.CHARGE, I.BLOCK)
+		gs = _go(gs, 0, I.BLOCK, 8)
+		_events.clear()
+		_raw_events.clear()
+		gs = _go(gs, btn, I.BLOCK)
+		gs = _until_event(gs, &"guard_shatter", I.BLOCK, 40)
+		assert_eq(gs.fighters[1].action, A.HITSTUN, label + " guard shatter enters HITSTUN")
+		assert_eq(gs.fighters[1].stun, 28, label + " guard shatter stun is 28 ticks")
+		assert_eq(gs.fighters[1].health, 1000, label + " guard shatter deals no direct damage")
+		assert_eq(gs.fighters[0].kime_primed, 0, label + " guard shatter consumes kime_primed")
+		assert_eq(gs.fighters[1].vel_x < normal_push, true,
+			label + " guard shatter pushback (%d) < normal block (%d)" % [gs.fighters[1].vel_x, normal_push])
+		assert_eq(_events.count(&"block"), 0, label + " guard shatter does not emit block")
+		assert_eq(_events.count(&"just_guard"), 0, label + " guard shatter does not emit just_guard")
+		var evs := _raw_events.filter(func(e: Dictionary) -> bool: return e.type == &"guard_shatter")
+		assert_eq(evs.size(), 1, label + " emits guard_shatter once")
+		if evs.size() > 0:
+			assert_eq([evs[0].who, evs[0].has("pos")], [1, true], label + " guard_shatter payload")
+	# Guard Shatter beats Just Guard timing (block held only 2 ticks on impact)
+	var jg := _fight(1300)
+	jg.fighters[0].ki = 100
+	jg = _go(jg, I.CHARGE)
+	jg = _go(jg, 0, 0, 8)
+	_events.clear()
+	_raw_events.clear()
+	jg = _go(jg, I.HEAVY)
+	jg = _go(jg, 0, 0, 13)
+	jg = _go(jg, 0, I.BLOCK, 2) # heavy hits on tick 16, block held 2 ticks (Just Guard window)
+	assert_eq(jg.fighters[1].action, A.HITSTUN, "kime strike shatters even on just-guard timing")
+	assert_eq(jg.fighters[1].stun, 28, "just-guard timing still suffers 28-tick stagger")
+	assert_eq(jg.fighters[1].ki, 0, "shattered guard grants no just-guard Focus")
+	assert_eq(_events.count(&"guard_shatter"), 1, "guard_shatter emitted over just_guard")
+	assert_eq(_events.count(&"just_guard"), 0, "just_guard suppressed by guard shatter")
+	# Blocked Kime projectile (ren_burst) triggers Guard Shatter with reduced pushback
+	var nb_p := _fight(2500)
+	nb_p.fighters[0].ki = 200
+	nb_p = _go(nb_p, 0, I.BLOCK, 8)
+	nb_p = _go(nb_p, I.TECH_2, I.BLOCK)
+	nb_p = _until_event(nb_p, &"block", I.BLOCK)
+	var proj_normal_push := nb_p.fighters[1].vel_x
+	var gs_p := _fight(2500)
+	gs_p.fighters[0].ki = 300
+	gs_p = _go(gs_p, I.CHARGE, I.BLOCK)
+	gs_p = _go(gs_p, 0, I.BLOCK, 8)
+	_events.clear()
+	_raw_events.clear()
+	gs_p = _go(gs_p, I.TECH_2, I.BLOCK)
+	gs_p = _until_event(gs_p, &"guard_shatter", I.BLOCK)
+	assert_eq(gs_p.fighters[1].action, A.HITSTUN, "kime projectile guard shatter enters HITSTUN")
+	assert_eq(gs_p.fighters[1].stun, 28, "kime projectile guard shatter stun is 28")
+	assert_eq(gs_p.fighters[1].health, 1000, "kime projectile guard shatter deals 0 chip")
+	assert_eq(gs_p.fighters[1].vel_x < proj_normal_push, true,
+		"kime projectile shatter pushback (%d) < normal (%d)" % [gs_p.fighters[1].vel_x, proj_normal_push])
+	assert_eq(_events.count(&"guard_shatter"), 1, "kime projectile emits guard_shatter")
+	return true
+
+
+func _after_perfect_dodge(chars: Array = [0, 0]) -> GameState:
+	var s := _fight(1300, chars)
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 9)
+	s = _go(s, 0, I.BLOCK | I.LEFT)
+	for t in 15:
+		s = _go(s, 0, I.BLOCK)
+		if _events.has(&"perfect"):
+			return s
+	return s
+
+
+func _after_just_guard(chars: Array = [0, 0]) -> GameState:
+	var s := _fight(1300, chars)
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 13)
+	s = _go(s, 0, I.BLOCK, 2)
+	return s
+
+
+func test_read_kime_perfect_dodge_and_just_guard() -> bool:
+	# 1. Perfect Dodge grants 20-tick kime_read, paused during A.DODGE, lands free Kime Heavy with Focus < 100
+	var s := _after_perfect_dodge([0, 0])
+	assert_eq(_events.has(&"perfect"), true, "perfect dodge triggered")
+	assert_eq(s.fighters[1].kime_read, 20, "perfect dodge grants 20-tick kime_read")
+	assert_eq(s.fighters[1].ki, 60, "perfect dodge Focus is 60 (< 100)")
+	for t in 40:
+		if s.fighters[1].action == A.IDLE:
+			break
+		s = _go(s, 0)
+	assert_eq(s.fighters[1].action, A.IDLE, "dodger returned to idle")
+	assert_eq(s.fighters[1].kime_read, 20, "kime_read paused during hitstop and A.DODGE")
+	# Move close so counter-heavy connects cleanly
+	s.fighters[0].pos_x = -500
+	s.fighters[0].pos_z = 0
+	s.fighters[1].pos_x = 500
+	s.fighters[1].pos_z = 0
+	_events.clear()
+	_raw_events.clear()
+	s = _go(s, 0, I.HEAVY)
+	s = _until_hit(s)
+	assert_eq(1000 - s.fighters[0].health, 98, "perfect dodge read kime heavy deals +40% (98)")
+	assert_eq(s.fighters[1].ki, 80, "read kime spent 0 Focus (60 + 20 heavy gain)")
+	assert_eq(s.fighters[1].kime_read, 0, "read kime consumed on hit")
+	var kh := _raw_events.filter(func(e: Dictionary) -> bool: return e.type == &"kime_hit")
+	assert_eq(kh.size(), 1, "perfect dodge read kime emits kime_hit")
+	if kh.size() > 0:
+		assert_eq([kh[0].who, kh[0].damage], [1, 98], "perfect dodge read kime_hit who is P1")
+	# 2. Perfect Dodge -> Read Kime Throw started on tick 20 (last actionable tick) still latches across startup
+	s = _after_perfect_dodge([0, 0])
+	for t in 40:
+		if s.fighters[1].action == A.IDLE:
+			break
+		s = _go(s, 0)
+	s = _go(s, 0, 0, 19) # 19 actionable ticks pass -> 1 tick left
+	assert_eq(s.fighters[1].kime_read, 1, "1 tick of kime_read left on actionable tick 20")
+	s.fighters[0].pos_x = -450
+	s.fighters[0].pos_z = 0
+	s.fighters[1].pos_x = 450
+	s.fighters[1].pos_z = 0
+	_events.clear()
+	s = _go(s, 0, I.THROW)
+	assert_eq(s.fighters[1].kime_strike, 2, "read kime latched onto throw on tick 20")
+	s = _until_hit(s)
+	assert_eq(1000 - s.fighters[0].health, 168, "latched read kime throw deals 168 damage")
+	assert_eq(_events.count(&"kime_hit"), 1, "latched read kime throw emits kime_hit")
+	# 3. Perfect Dodge -> Read Kime Technique (ren_fang, costs 100, no extra 100 Kime cost)
+	s = _after_perfect_dodge([0, 0])
+	for t in 40:
+		if s.fighters[1].action == A.IDLE:
+			break
+		s = _go(s, 0)
+	s.fighters[1].ki = 100
+	s.fighters[0].pos_x = -450
+	s.fighters[0].pos_z = 0
+	s.fighters[1].pos_x = 450
+	s.fighters[1].pos_z = 0
+	_events.clear()
+	s = _go(s, 0, I.TECH_3)
+	s = _until_hit(s)
+	assert_eq(1000 - s.fighters[0].health, 140, "read kime ren_fang deals 140 damage")
+	assert_eq(s.fighters[1].ki, 0, "read kime tech spends only tech cost")
+	assert_eq(_events.count(&"kime_hit"), 1, "read kime tech emits kime_hit")
+	# 4. Just Guard grants 20-tick kime_read, paused during A.BLOCKSTUN, lands free Kime Heavy on tick 20
+	s = _after_just_guard([0, 0])
+	assert_eq(_events.has(&"just_guard"), true, "just guard triggered")
+	assert_eq(s.fighters[1].kime_read, 20, "just guard grants 20-tick kime_read")
+	assert_eq(s.fighters[1].ki, 35, "just guard Focus is 35 (< 100)")
+	for t in 30:
+		if s.fighters[1].action == A.IDLE:
+			break
+		s = _go(s, 0)
+	assert_eq(s.fighters[1].action, A.IDLE, "just-guard defender exited BLOCKSTUN to IDLE")
+	assert_eq(s.fighters[1].kime_read, 20, "kime_read paused during hitstop and A.BLOCKSTUN")
+	s = _go(s, 0, 0, 19)
+	assert_eq(s.fighters[1].kime_read, 1, "just guard gives full 20 actionable ticks")
+	s.fighters[0].pos_x = -500
+	s.fighters[1].pos_x = 500
+	_events.clear()
+	s = _go(s, 0, I.HEAVY)
+	s = _until_hit(s)
+	assert_eq(1000 - s.fighters[0].health, 98, "just guard read kime heavy deals 98 damage with Focus < 100")
+	assert_eq(_events.count(&"kime_hit"), 1, "just guard read kime emits kime_hit")
+	# Waiting 20 actionable ticks expires kime_read -> tick 21 heavy is normal (70 dmg)
+	s = _after_just_guard([0, 0])
+	for t in 30:
+		if s.fighters[1].action == A.IDLE:
+			break
+		s = _go(s, 0)
+	s = _go(s, 0, 0, 20)
+	assert_eq(s.fighters[1].kime_read, 0, "kime_read expires after 20 actionable ticks")
+	s.fighters[0].pos_x = -500
+	s.fighters[1].pos_x = 500
+	_events.clear()
+	s = _go(s, 0, I.HEAVY)
+	s = _until_hit(s)
+	assert_eq(1000 - s.fighters[0].health, 70, "expired kime_read deals normal heavy damage")
+	assert_eq(_events.count(&"kime_hit"), 0, "expired kime_read emits no kime_hit")
+	# 5. Free Read Kime is preferred over paid Kime Prime when both are active
+	s = _fight(1300, [0, 0])
+	s.fighters[1].ki = 100
+	s = _go(s, 0, I.CHARGE)
+	s = _go(s, 0, 0, 8)
+	assert_eq(s.fighters[1].kime_primed > 130, true, "P1 has paid kime_primed active")
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 13)
+	s = _go(s, 0, I.BLOCK, 2) # P1 Just Guards while already kime_primed
+	assert_eq(s.fighters[1].kime_read, 20, "P1 also gained free kime_read")
+	assert_eq(s.fighters[1].kime_primed > 100, true, "P1 still has paid kime_primed")
+	for t in 30:
+		if s.fighters[1].action == A.IDLE:
+			break
+		s = _go(s, 0)
+	s.fighters[0].pos_x = -500
+	s.fighters[1].pos_x = 500
+	_events.clear()
+	s = _go(s, 0, I.HEAVY)
+	s = _until_hit(s)
+	assert_eq(1000 - s.fighters[0].health, 98, "combined read+primed heavy lands as kime strike")
+	assert_eq(s.fighters[1].kime_read, 0, "free kime_read consumed first")
+	assert_eq(s.fighters[1].kime_primed > 50, true, "paid kime_primed preserved when kime_read was active")
+	return true
+
+
+func test_kime_serialization_and_round_reset() -> bool:
+	# 1. Serialize/deserialize while primed and mid-startup of a Kime Heavy
+	var s := _fight(1300)
+	s.fighters[0].ki = 100
+	s = _go(s, I.CHARGE)
+	s = _go(s, 0, 0, 8)
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 5)
+	assert_eq(s.fighters[0].kime_primed > 0, true, "primed before serialize")
+	assert_eq(s.fighters[0].kime_strike, 1, "latched kime_strike before serialize")
+	var copy := GameState.deserialize(s.serialize())
+	assert_eq(copy.hash_hex(), s.hash_hex(), "primed + latched hash matches")
+	assert_eq([copy.fighters[0].kime_primed, copy.fighters[0].kime_strike],
+		[s.fighters[0].kime_primed, s.fighters[0].kime_strike], "kime fields preserved")
+	s = _go(s, 0, 0, 20)
+	copy = _go(copy, 0, 0, 20)
+	assert_eq(copy.hash_hex(), s.hash_hex(), "post-impact hash matches after deserialize")
+	assert_eq(copy.fighters[1].health, 902, "deserialized latched heavy still deals 98 kime damage")
+	# 2. Serialize/deserialize with a Kime projectile in flight (both hit and guard shatter)
+	for defend_btn: int in [0, I.BLOCK]:
+		var p := _fight(3000)
+		p.fighters[0].ki = 300
+		p = _go(p, I.CHARGE, defend_btn)
+		p = _go(p, 0, defend_btn, 8)
+		p = _go(p, I.TECH_2, defend_btn)
+		for t in 30:
+			p = _go(p, 0, defend_btn)
+			if p.projectiles[0] != 0:
+				break
+		assert_eq(p.projectiles[9], 1, "kime projectile in flight (def %d)" % defend_btn)
+		var p_copy := GameState.deserialize(p.serialize())
+		assert_eq(p_copy.hash_hex(), p.hash_hex(), "in-flight kime projectile hash matches")
+		assert_eq(p_copy.projectiles[9], 1, "deserialized projectile keeps kime=1")
+		p = _go(p, 0, defend_btn, 30)
+		_events.clear()
+		p_copy = _go(p_copy, 0, defend_btn, 30)
+		assert_eq(p_copy.hash_hex(), p.hash_hex(), "kime projectile resolution hash matches (def %d)" % defend_btn)
+		if defend_btn == 0:
+			assert_eq(p_copy.fighters[1].health, 818, "deserialized kime projectile deals 182 damage")
+			assert_eq(_events.count(&"kime_hit"), 1, "deserialized kime projectile emits kime_hit")
+		else:
+			assert_eq(_events.count(&"guard_shatter"), 1, "deserialized kime projectile triggers guard_shatter")
+	# 3. Serialize/deserialize while kime_read > 0
+	var r := _after_just_guard([0, 0])
+	var r_copy := GameState.deserialize(r.serialize())
+	assert_eq(r_copy.hash_hex(), r.hash_hex(), "kime_read hash matches")
+	assert_eq(r_copy.fighters[1].kime_read, 20, "deserialized kime_read preserved")
+	# 4. Kime fields reset cleanly on new round
+	var rn := _fight(4000)
+	rn.fighters[0].kime_primed = 120
+	rn.fighters[0].kime_read = 15
+	rn.fighters[0].kime_strike = 1
+	rn.fighters[1].health = 0
+	rn = _go(rn, 0, 0, Sim.ROUND_END_TICKS + 40)
+	assert_eq([rn.fighters[0].kime_primed, rn.fighters[0].kime_read, rn.fighters[0].kime_strike],
+		[0, 0, 0], "kime state resets between rounds")
+	return true

@@ -18,7 +18,7 @@ const FIELDS: Array[StringName] = [
 	&"tap_age", &"dodge_age", &"dodge_count", &"dodge_dir", &"no_invuln", &"perfect",
 	&"hits_done", &"connected", &"combo_hits", &"combo_damage", &"juggle", &"spike_used",
 	&"bounce", &"invuln", &"charge_held", &"react", &"rounds_won", &"walk_x", &"walk_z",
-	&"block_ticks",
+	&"block_ticks", &"kime_primed", &"kime_read", &"kime_strike",
 ]
 
 var char_id: int = 0 ## 0 = Ren, 1 = Mei
@@ -63,6 +63,9 @@ var rounds_won: int = 0
 var walk_x: int = 0 ## last walk intent, own frame (forward, right): view only
 var walk_z: int = 0
 var block_ticks: int = 0 ## ticks I.BLOCK has been held continuously (Just Guard window)
+var kime_primed: int = 0 ## paid Kime Prime ticks remaining (up to 150)
+var kime_read: int = 0 ## free Read Kime ticks remaining (up to 20)
+var kime_strike: int = 0 ## 0 none, 1 paid Kime latched, 2 free Read Kime latched
 
 
 func to_array() -> PackedInt64Array:

@@ -46,9 +46,16 @@ const JUST_GUARD_KI := 35
 const JUST_GUARD_STUN_REDUCE := 4
 const THROW_BREAK_KI := 50
 const PARRY_KI := 50
+const KIME_PRIME_COST := 100
+const KIME_PRIME_FLASH := 8
+const KIME_PRIME_TICKS := 150
+const KIME_READ_TICKS := 20
+const KIME_DAMAGE_PCT := 140
+const KIME_HITSTOP_BONUS := 6
+const GUARD_SHATTER_STUN := 28
 
 const DIRS := I.FORWARD | I.BACK | I.LEFT | I.RIGHT
-const BUFFERED := I.LIGHT | I.HEAVY | I.JUMP | I.THROW | I.TECH_1 | I.TECH_2 | I.TECH_3
+const BUFFERED := I.LIGHT | I.HEAVY | I.JUMP | I.THROW | I.TECH_1 | I.TECH_2 | I.TECH_3 | I.CHARGE
 const TECH_BUTTONS: Array[int] = [I.TECH_1, I.TECH_2, I.TECH_3]
 
 
@@ -189,6 +196,8 @@ static func _buffer_input(f: FighterState, pressed: int) -> void:
 static func _enter(f: FighterState, action: int) -> void:
 	f.action = action
 	f.action_tick = 0
+	if action not in [A.ATTACK, A.THROWING]:
+		f.kime_strike = 0
 
 
 static func _set_vel(f: FighterState, forward: int, right: int) -> void:
@@ -242,12 +251,16 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 	var axis := _axis(input.buttons)
 	f.walk_x = 0
 	f.walk_z = 0
+	var had_primed := f.kime_primed > 0
+	var tick_read := f.kime_read > 0 and f.action not in [A.BLOCKSTUN, A.DODGE]
 
 	match f.action:
 		A.IDLE, A.BLOCK:
 			_face(f, opp)
 			var blocking := input.held(I.BLOCK)
 			if _try_actions(s, i, input):
+				pass
+			elif _try_kime_prime(s, i):
 				pass
 			elif blocking and dir_press != 0:
 				_start_dodge(s, i, dir_press)
@@ -290,7 +303,9 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 		A.ATTACK:
 			_control_attack(s, i, input)
 		A.CHARGE:
-			_enter(f, A.IDLE)
+			_set_vel(f, 0, 0)
+			if f.action_tick >= KIME_PRIME_FLASH:
+				_enter(f, A.IDLE)
 		A.BLOCKSTUN:
 			_friction(f)
 			f.stun -= 1
@@ -347,6 +362,12 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 		A.KO:
 			_friction(f, 90)
 
+	if s.phase == P.FIGHT:
+		if had_primed and f.kime_primed > 0:
+			f.kime_primed -= 1
+		if tick_read and f.kime_read > 0:
+			f.kime_read -= 1
+
 
 static func _walk(f: FighterState, opp: FighterState, axis: Vector2i, speed: int) -> void:
 	var before := _dist(f, opp)
@@ -385,6 +406,26 @@ static func _start_dodge(s: GameState, i: int, dir: int) -> void:
 	var d := _axis(dir)
 	_set_vel(f, d.x * DODGE_SPEED, d.y * DODGE_SPEED)
 	s.events.append({"type": &"dodge", "who": i})
+
+
+static func _try_kime_prime(s: GameState, i: int) -> bool:
+	var f := s.fighters[i]
+	if f.buf & I.CHARGE == 0 or f.airborne():
+		return false
+	if f.kime_primed > 0:
+		f.buf &= ~I.CHARGE
+		return false
+	if f.ki < KIME_PRIME_COST:
+		s.events.append({"type": &"no_ki", "who": i})
+		f.buf &= ~I.CHARGE
+		return false
+	f.buf = 0
+	f.ki -= KIME_PRIME_COST
+	f.kime_primed = KIME_PRIME_TICKS
+	_enter(f, A.CHARGE)
+	_set_vel(f, 0, 0)
+	s.events.append({"type": &"kime_prime", "who": i})
+	return true
 
 
 ## Consumes a buffered press if the fighter can act on it right now.
@@ -456,6 +497,21 @@ static func _try_actions(s: GameState, i: int, input: InputFrame) -> bool:
 	return false
 
 
+static func _kime_eligible(m: Dictionary) -> bool:
+	if m.super or m.damage <= 0:
+		return false
+	return m.heavy or m.tech or m.name.begins_with("throw_")
+
+
+static func _consume_kime(f: FighterState, clear_latch: bool = true) -> void:
+	if f.kime_strike == 2:
+		f.kime_read = 0
+	elif f.kime_strike == 1:
+		f.kime_primed = 0
+	if clear_latch:
+		f.kime_strike = 0
+
+
 static func _start_move(s: GameState, i: int, move_name: String) -> void:
 	var f := s.fighters[i]
 	var opp := s.fighters[1 - i]
@@ -465,19 +521,24 @@ static func _start_move(s: GameState, i: int, move_name: String) -> void:
 	f.connected = 0
 	f.charge_held = 0
 	f.perfect = 0
+	f.kime_strike = 0
 	move_name = Moves.normal(f.char_id, move_name)
 	f.move_id = Moves.id_of(move_name)
+	var m := Moves.get_move(f.move_id)
+	if _kime_eligible(m):
+		if f.kime_read > 0:
+			f.kime_strike = 2
+		elif f.kime_primed > 0:
+			f.kime_strike = 1
 	if move_name.begins_with("throw_"):
-		var grab := Moves.get_move(f.move_id)
-		f.ki -= grab.cost ## command grabs are techniques
+		f.ki -= m.cost ## command grabs are techniques
 		_enter(f, A.THROWING)
 		f.stun = 0 ## 0 = reaching, 1 = holding
-		_set_vel(f, grab.lunge if grab.lunge > 0 else 45, 0)
+		_set_vel(f, m.lunge if m.lunge > 0 else 45, 0)
 		s.events.append({"type": &"throw_try", "who": i, "move": move_name})
 		return
 	f.move_tick = 0
 	_enter(f, A.ATTACK)
-	var m := Moves.get_move(f.move_id)
 	f.ki -= m.cost
 	f.invuln = maxi(f.invuln, m.invuln)
 	if not m.air and not f.airborne():
@@ -514,6 +575,8 @@ static func _control_attack(s: GameState, i: int, input: InputFrame) -> void:
 				_start_move(s, i, m.chain_light)
 				return
 		if contact and t >= m.startup + 1:
+			if not m.heavy and not m.tech and _try_kime_prime(s, i):
+				return
 			if m.chain_heavy and f.buf & I.HEAVY != 0:
 				_try_actions(s, i, input)
 				return
@@ -670,7 +733,12 @@ static func _control_throw(s: GameState, i: int) -> void:
 		_tech_throw(s, i)
 		return
 	if f.action_tick == m.startup:
+		var is_kime := f.kime_strike != 0
+		if is_kime:
+			_consume_kime(f)
 		var dmg: int = m.damage * s.mods[i].damage_pct / 100
+		if is_kime:
+			dmg = dmg * KIME_DAMAGE_PCT / 100
 		opp.health = maxi(0, opp.health - dmg)
 		_gain_ki(s, i, 15)
 		_gain_ki(s, 1 - i, dmg / 20)
@@ -686,9 +754,11 @@ static func _control_throw(s: GameState, i: int) -> void:
 		opp.vel_z = (f.face_z * toss[0] + f.face_x * toss[1]) * kb / 1000000
 		opp.vel_y = m.pop
 		opp.pos_y = 600
-		s.hitstop = 8
-		s.events.append({"type": &"hit", "who": 1 - i, "strength": 3, "damage": dmg,
-			"pos": Vector3i(opp.pos_x, opp.pos_y + 600, opp.pos_z)})
+		s.hitstop = 8 + (KIME_HITSTOP_BONUS if is_kime else 0)
+		var hit_pos := Vector3i(opp.pos_x, opp.pos_y + 600, opp.pos_z)
+		s.events.append({"type": &"hit", "who": 1 - i, "strength": 3, "damage": dmg, "pos": hit_pos})
+		if is_kime:
+			s.events.append({"type": &"kime_hit", "who": i, "pos": hit_pos, "damage": dmg})
 
 
 static func _throwable(f: FighterState) -> bool:
@@ -924,6 +994,7 @@ static func _evades(s: GameState, i: int, m: Dictionary) -> bool:
 	if t <= 8 + bonus:
 		if f.perfect == 0:
 			f.perfect = 1
+			f.kime_read = KIME_READ_TICKS
 			_gain_ki(s, i, s.mods[i].perfect_dodge_ki)
 			s.hitstop = 10
 			s.events.append({"type": &"perfect", "who": i, "pos": Vector3i(f.pos_x, f.pos_y, f.pos_z)})
@@ -934,11 +1005,13 @@ static func _evades(s: GameState, i: int, m: Dictionary) -> bool:
 
 ## Returns 1 for a hit, 2 for a block.
 static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: int,
-		pos: Vector3i, bonus_damage: int = 0) -> int:
+		pos: Vector3i, bonus_damage: int = 0, from_projectile: bool = false,
+		proj_kime: bool = false) -> int:
 	var att := s.fighters[i]
 	var def := s.fighters[1 - i]
 	var amods := s.mods[i]
 	var dmods := s.mods[1 - i]
+	var is_kime := proj_kime if from_projectile else att.kime_strike != 0
 	var base: int = (m.damage + bonus_damage) * amods.damage_pct / 100
 	if m.heavy:
 		base = base * amods.heavy_damage_pct / 100
@@ -948,6 +1021,8 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 
 	# counter stance: the hit is caught and answered (tournament addendum, Counterfighter)
 	if _in_counter(def) and not m.super:
+		if is_kime and not from_projectile:
+			_consume_kime(att)
 		_gain_ki(s, 1 - i, PARRY_KI)
 		s.hitstop = maxi(s.hitstop, 12)
 		s.events.append({"type": &"parry", "who": 1 - i, "pos": pos})
@@ -956,11 +1031,25 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 		return 2
 
 	if def.action in [A.BLOCK, A.BLOCKSTUN] and not airborne and front and not m.unblockable:
+		if is_kime:
+			if not from_projectile:
+				_consume_kime(att)
+			_enter(def, A.HITSTUN)
+			def.stun = GUARD_SHATTER_STUN
+			def.react = 2
+			def.buf = 0
+			var shatter_push: int = mini(45, maxi(15, kb * 3 / 10))
+			def.vel_x = dir_x * shatter_push / 1000
+			def.vel_z = dir_z * shatter_push / 1000
+			s.hitstop = maxi(s.hitstop, m.hitstop + KIME_HITSTOP_BONUS)
+			s.events.append({"type": &"guard_shatter", "who": 1 - i, "pos": pos})
+			return 2
 		var just_guard := def.block_ticks > 0 and def.block_ticks <= JUST_GUARD_TICKS
 		_enter(def, A.BLOCKSTUN)
 		if just_guard:
 			def.block_ticks = JUST_GUARD_TICKS + 1
 			def.stun = maxi(1, m.blockstun - JUST_GUARD_STUN_REDUCE)
+			def.kime_read = KIME_READ_TICKS
 			_gain_ki(s, 1 - i, JUST_GUARD_KI)
 		else:
 			def.stun = m.blockstun
@@ -987,6 +1076,10 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 	for n in range(4, def.combo_hits + 1):
 		scale = maxi(30, scale * 90 / 100)
 	var dmg := maxi(1, base * scale / 100)
+	if is_kime:
+		if not from_projectile:
+			_consume_kime(att, m.hits <= 1)
+		dmg = dmg * KIME_DAMAGE_PCT / 100
 	def.health = maxi(0, def.health - dmg)
 	def.combo_damage += dmg
 	if not m.super and m.cost == 0:
@@ -996,14 +1089,17 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 			_gain_ki(s, i, COUNTER_HIT_KI)
 		s.events.append({"type": &"counter_hit", "who": i, "pos": pos})
 	_gain_ki(s, 1 - i, dmg / 20)
+	var hs: int = m.hitstop + (KIME_HITSTOP_BONUS if is_kime else 0)
 	var strength := 1
 	if m.heavy or m.tech:
 		strength = 2
-	if m.hitstop >= 9:
+	if hs >= 9:
 		strength = 3
-	s.hitstop = maxi(s.hitstop, m.hitstop)
+	s.hitstop = maxi(s.hitstop, hs)
 	s.events.append({"type": &"hit", "who": 1 - i, "strength": strength, "damage": dmg,
 		"pos": pos, "tech": m.tech})
+	if is_kime:
+		s.events.append({"type": &"kime_hit", "who": i, "pos": pos, "damage": dmg})
 
 	# super armor: take the damage, keep acting
 	if def.action == A.ATTACK and def.health > 0:
@@ -1070,9 +1166,12 @@ static func _spawn_projectile(s: GameState, i: int, m: Dictionary) -> void:
 		var d := maxi(1, _dist(f, opp))
 		var bonus: int = m.damage * m.charge_pct * f.charge_held / (100 * m.charge) if m.charge > 0 else 0
 		var speed: int = m.shot_speed + f.charge_held
+		var kime := 1 if f.kime_strike != 0 else 0
+		if kime != 0:
+			_consume_kime(f)
 		var values := [f.move_id, i, f.pos_x + f.face_x * 800 / 1000, f.pos_y + 1100,
 			f.pos_z + f.face_z * 800 / 1000, f.face_x * speed / 1000,
-			f.face_z * speed / 1000, mini(100, d / 60 + 60), bonus]
+			f.face_z * speed / 1000, mini(100, d / 60 + 60), bonus, kime]
 		for v in stride:
 			s.projectiles[at + v] = values[v]
 		s.events.append({"type": &"burst", "who": i})
@@ -1163,7 +1262,8 @@ static func _projectiles(s: GameState) -> void:
 			var vx := s.projectiles[at + 5]
 			var vz := s.projectiles[at + 6]
 			var len := maxi(1, Collision.isqrt(vx * vx + vz * vz))
-			_apply_hit(s, owner, m, vx * 1000 / len, vz * 1000 / len, Vector3i(x, y, z), s.projectiles[at + 8])
+			_apply_hit(s, owner, m, vx * 1000 / len, vz * 1000 / len, Vector3i(x, y, z),
+				s.projectiles[at + 8], true, s.projectiles[at + 9] != 0)
 			s.projectiles[at] = 0
 		elif s.projectiles[at + 7] <= 0:
 			s.projectiles[at] = 0
