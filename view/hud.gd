@@ -192,7 +192,7 @@ func _draw_bars() -> void:
 		var color := Color(1.0, 0.82, 0.2) if ratio > 0.3 else Color(1.0, 0.45, 0.2).lerp(Color.WHITE, 0.25 + 0.25 * sin(_time * 12.0))
 		_quad(36 + bar * (1.0 - ratio), 36 + bar, 26, 26, color, 9, m, size.x)
 		_quad(36 + bar * (1.0 - ratio), 36 + bar, 26, 8, Color(1, 1, 1, 0.35), 3, m, size.x)
-		for k in (0 if training else Sim.ROUNDS_TO_WIN):
+		for k in (0 if training else _state.rounds_to_win):
 			var x := 36 + bar - 18 - k * 30
 			var at := Vector2(size.x - x if m else x, 74)
 			_bars.draw_circle(at, 11, Color(0.05, 0.02, 0.08, 0.9))
