@@ -126,6 +126,7 @@ static func _move_pct(s: GameState, i: int) -> int:
 
 static func _gain_ki(s: GameState, i: int, amount: int) -> void:
 	var f := s.fighters[i]
+	amount = amount * s.mods[i].charge_pct / 100
 	var pct := 100 + (s.mods[i].round1_ki_gain_pct if s.round_num == 1 else 0)
 	f.ki = mini(max_ki(s, i), f.ki + amount * pct / 100)
 
@@ -237,7 +238,7 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 	f.tap_age += 1
 	if input.held(I.BLOCK):
 		f.block_ticks += 1
-	else:
+	elif f.action != A.BLOCKSTUN:
 		f.block_ticks = 0
 	if f.invuln > 0:
 		f.invuln -= 1
@@ -310,7 +311,11 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 			_friction(f)
 			f.stun -= 1
 			if f.stun <= 0:
-				_enter(f, A.BLOCK if input.held(I.BLOCK) else A.IDLE)
+				if input.held(I.BLOCK):
+					_enter(f, A.BLOCK)
+				else:
+					_enter(f, A.IDLE)
+					f.block_ticks = 0
 		A.DODGE:
 			if f.action_tick == 13:
 				_friction(f, 25)
@@ -1019,10 +1024,13 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 	var airborne := def.airborne() or def.action == A.LAUNCHED
 	var front := def.face_x * dir_x + def.face_z * dir_z <= 0
 
+	var countered: bool = _in_counter(def) and not m.super
+	var blocked: bool = not countered and def.action in [A.BLOCK, A.BLOCKSTUN] and not airborne and front and not m.unblockable
+	if is_kime and not from_projectile:
+		_consume_kime(att, countered or blocked or m.hits <= 1)
+
 	# counter stance: the hit is caught and answered (tournament addendum, Counterfighter)
-	if _in_counter(def) and not m.super:
-		if is_kime and not from_projectile:
-			_consume_kime(att)
+	if countered:
 		_gain_ki(s, 1 - i, PARRY_KI)
 		s.hitstop = maxi(s.hitstop, 12)
 		s.events.append({"type": &"parry", "who": 1 - i, "pos": pos})
@@ -1030,10 +1038,8 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 		def.invuln = maxi(def.invuln, 16)
 		return 2
 
-	if def.action in [A.BLOCK, A.BLOCKSTUN] and not airborne and front and not m.unblockable:
+	if blocked:
 		if is_kime:
-			if not from_projectile:
-				_consume_kime(att)
 			_enter(def, A.HITSTUN)
 			def.stun = GUARD_SHATTER_STUN
 			def.react = 2
@@ -1044,7 +1050,7 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 			s.hitstop = maxi(s.hitstop, m.hitstop + KIME_HITSTOP_BONUS)
 			s.events.append({"type": &"guard_shatter", "who": 1 - i, "pos": pos})
 			return 2
-		var just_guard := def.block_ticks > 0 and def.block_ticks <= JUST_GUARD_TICKS
+		var just_guard := def.action == A.BLOCK and def.block_ticks > 0 and def.block_ticks <= JUST_GUARD_TICKS
 		_enter(def, A.BLOCKSTUN)
 		if just_guard:
 			def.block_ticks = JUST_GUARD_TICKS + 1
@@ -1077,9 +1083,8 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 		scale = maxi(30, scale * 90 / 100)
 	var dmg := maxi(1, base * scale / 100)
 	if is_kime:
-		if not from_projectile:
-			_consume_kime(att, m.hits <= 1)
 		dmg = dmg * KIME_DAMAGE_PCT / 100
+	var kime_fx := is_kime and (from_projectile or att.hits_done == 1)
 	def.health = maxi(0, def.health - dmg)
 	def.combo_damage += dmg
 	if not m.super and m.cost == 0:
@@ -1089,7 +1094,7 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 			_gain_ki(s, i, COUNTER_HIT_KI)
 		s.events.append({"type": &"counter_hit", "who": i, "pos": pos})
 	_gain_ki(s, 1 - i, dmg / 20)
-	var hs: int = m.hitstop + (KIME_HITSTOP_BONUS if is_kime else 0)
+	var hs: int = m.hitstop + (KIME_HITSTOP_BONUS if kime_fx else 0)
 	var strength := 1
 	if m.heavy or m.tech:
 		strength = 2
@@ -1098,7 +1103,7 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 	s.hitstop = maxi(s.hitstop, hs)
 	s.events.append({"type": &"hit", "who": 1 - i, "strength": strength, "damage": dmg,
 		"pos": pos, "tech": m.tech})
-	if is_kime:
+	if kime_fx:
 		s.events.append({"type": &"kime_hit", "who": i, "pos": pos, "damage": dmg})
 
 	# super armor: take the damage, keep acting

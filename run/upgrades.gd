@@ -12,7 +12,7 @@ const LIST := [
 	{"name": "Mind's Eye", "text": "Perfect dodge window +3 ticks, +25 Focus.", "rare": false, "mods": {"perfect_dodge_window_bonus": 3, "perfect_dodge_ki": 25}},
 	{"name": "Boulder Stance", "text": "Knockback taken -25%.", "rare": false, "mods": {"knockback_taken_pct": -25}},
 	{"name": "Ring Sweeper", "text": "Knockback dealt +25%.", "rare": false, "mods": {"knockback_dealt_pct": 25}},
-	{"name": "Meditation", "text": "Ki charging is 50% faster.", "rare": false, "mods": {"charge_pct": 50}},
+	{"name": "Meditation", "text": "Focus gains from combat are 50% faster.", "rare": false, "mods": {"charge_pct": 50}},
 	{"name": "Phoenix Rise", "text": "+20 ticks of wake-up invulnerability.", "rare": false, "mods": {"wakeup_invuln_bonus": 20}},
 	{"name": "Fourth Strike", "text": "Light strings gain a 4th knockdown hit.", "rare": true, "mods": {"light_fourth_hit": 1}},
 	{"name": "Unshaken", "text": "Your launcher has armor during startup.", "rare": true, "mods": {"launcher_armor": 1}},

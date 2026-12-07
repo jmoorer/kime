@@ -545,6 +545,7 @@ func _on_event(e: Dictionary) -> void:
 			vfx.particles(pos, Color(1.0, 0.52, 0.2), 16, 7.5, Vector3(0.03, 0.22, 0.03), 0.28)
 			camera.add_shake(0.25)
 			hud.announce("", "COUNTER!", 0.45, Color(1.0, 0.55, 0.25))
+			sfx.play("burst", quiet - 8.0)
 		&"no_ki":
 			if (who == 0 or _hotseat()) and not demo:
 				hud.announce("", ("P%d: " % (who + 1) if _hotseat() else "") + "not enough Focus", 0.35)

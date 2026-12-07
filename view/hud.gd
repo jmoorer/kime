@@ -29,17 +29,26 @@ var _last_move := 0
 var _last_combo := [0, 0] ## hits, damage the dummy took in the latest combo
 
 
-static func focus_status(state: GameState, i: int, hotseat_mode: bool = false) -> String:
+static func focus_status_info(state: GameState, i: int, hotseat_mode: bool = false,
+		pulse: float = 0.0) -> Dictionary:
 	var f := state.fighters[i]
 	if f.kime_primed > 0:
-		return "KIME PRIMED"
+		return {"text": "KIME PRIMED",
+			"color": Color(1.0, 0.86, 0.25).lerp(Color.WHITE, 0.2 + 0.3 * pulse), "pulse": true}
 	if f.kime_read > 0:
-		return "READ KIME"
+		return {"text": "READ KIME",
+			"color": Color(1.0, 0.92, 0.45).lerp(Color.WHITE, 0.15 + 0.25 * pulse), "pulse": true}
 	if f.ki >= Sim.super_cost(state, i):
-		return "SUPER READY  " + ("U+I" if hotseat_mode and i == 1 else "Q+R")
+		return {"text": "SUPER READY  " + ("U+I" if hotseat_mode and i == 1 else "Q+R"),
+			"color": Color(1.0, 0.78, 0.22), "pulse": false}
 	if f.ki >= Sim.KIME_PRIME_COST:
-		return "KIME READY  " + ("M" if hotseat_mode and i == 1 else "C")
-	return "FOCUS"
+		return {"text": "KIME READY  " + ("M" if hotseat_mode and i == 1 else "C"),
+			"color": Color(1.0, 0.88, 0.48), "pulse": false}
+	return {"text": "FOCUS", "color": Color(0.7, 0.9, 1.0), "pulse": false}
+
+
+static func focus_status(state: GameState, i: int, hotseat_mode: bool = false) -> String:
+	return focus_status_info(state, i, hotseat_mode).text
 
 
 static func label(text: String, size: int, color: Color = Color.WHITE, outline: int = 8) -> Label:
@@ -239,19 +248,10 @@ func _draw_bars() -> void:
 			elif fill >= 1.0:
 				kc = Color(0.35, 0.85, 1.0).lerp(Color.WHITE, 0.2 + 0.2 * sin(_time * 6.0 + k))
 			_quad(x + 4, x + 4 + (seg_w - 8.0) * fill, size.y - 62, 16, kc, 7, m, size.x)
-		var status := focus_status(_state, i, hotseat)
-		var status_color := Color(0.7, 0.9, 1.0)
-		if f.kime_primed > 0:
-			status_color = Color(1.0, 0.86, 0.25).lerp(Color.WHITE, 0.2 + 0.3 * pulse)
-		elif f.kime_read > 0:
-			status_color = Color(1.0, 0.92, 0.45).lerp(Color.WHITE, 0.15 + 0.25 * pulse)
-		elif f.ki >= Sim.super_cost(_state, i):
-			status_color = Color(1.0, 0.78, 0.22)
-		elif f.ki >= Sim.KIME_PRIME_COST:
-			status_color = Color(1.0, 0.88, 0.48)
+		var status := focus_status_info(_state, i, hotseat, pulse)
 		var kx := 36.0 if not m else size.x - 336.0
-		_bars.draw_string_outline(font, Vector2(kx, size.y - 74), status, align, 300, 18, 6, Color(0.05, 0.02, 0.08))
-		_bars.draw_string(font, Vector2(kx, size.y - 74), status, align, 300, 18, status_color)
+		_bars.draw_string_outline(font, Vector2(kx, size.y - 74), status.text, align, 300, 18, 6, Color(0.05, 0.02, 0.08))
+		_bars.draw_string(font, Vector2(kx, size.y - 74), status.text, align, 300, 18, status.color)
 	if training:
 		return
 	var secs := str(ceili(_state.timer / 60.0))

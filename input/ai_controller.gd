@@ -220,8 +220,7 @@ func _react(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 		return
 
 	# free Read Kime after Perfect Dodge / Just Guard: drop stale guard/dodge plans so _think converts immediately
-	var read_ready := me.kime_read > 0 and (me.action in [A.IDLE, A.BLOCK] or _can_dodge_cancel(me, opp))
-	if read_ready and dist <= 2400 and not opp.airborne() and opp.action not in [A.KNOCKDOWN, A.GETUP]:
+	if _can_read_kime(me, opp, dist):
 		var multi_hit: bool = seen.action == A.ATTACK and Moves.get_move(seen.move).hits > 1
 		if not multi_hit:
 			if not _plan.is_empty() and _plan[0] & (I.HEAVY | I.THROW | I.TECH_1 | I.TECH_2 | I.TECH_3) == 0:
@@ -305,8 +304,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 	var dodge_cancel := _can_dodge_cancel(me, opp)
 	if me.action not in [A.IDLE, A.BLOCK, A.AIR] and not dodge_cancel:
 		return
-	if me.kime_read > 0 and me.action != A.AIR and dist <= 2400 and not opp.airborne() \
-			and opp.action not in [A.KNOCKDOWN, A.GETUP]:
+	if _can_read_kime(me, opp, dist):
 		if _roll([45, 80, 100][difficulty]):
 			_queue_kime_strike(state, me, opp, dist, seen.action == A.BLOCK, 0, true)
 			return
@@ -356,7 +354,7 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 	if seen.action == A.BLOCK and dist <= 2200 and not opp.airborne() \
 			and me.ki >= Sim.KIME_PRIME_COST and me.kime_primed == 0 and me.kime_read == 0 \
 			and not _saving and _roll(_chance("kime", KIME_PRIME[difficulty])):
-		_plan_kime_prime(state, me, opp, dist, true, false)
+		_plan_kime_prime(state, me, opp, dist, true, true)
 		return
 
 	var tech := difficulty > Difficulty.EASY
@@ -405,8 +403,11 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 	else:
 		var blocking: bool = seen.action == A.BLOCK
 		var palm := _close_ki_key(state) if me.ki >= 100 and not _saving and dist <= CLOSE_KI_RANGE else 0
+		var can_kime := me.ki >= Sim.KIME_PRIME_COST and me.kime_primed == 0 and me.kime_read == 0 \
+			and not _saving and not opp.airborne()
 		match _pick({&"palm": 24 if palm != 0 else 0, &"light": 40, &"launcher": 12, &"sweep": 8, &"smash": 8 + (_pct("edge", 18) if edge_of(opp) < 2500 else 0),
 				&"throw": 8 + (30 if blocking else 0), &"guard": 8 + difficulty * 3, &"back": 8, &"circle": 6,
+				&"kime": [4, 12, 24][difficulty] if can_kime else 0,
 				&"sidestep": _bonus("sidestep")}):
 			&"light":
 				_press(I.LIGHT, 9)
@@ -415,16 +416,10 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 			&"launcher": _press(I.BACK | I.HEAVY, 18)
 			&"sweep": _press(strafe | I.HEAVY, 22)
 			&"smash": _press(I.FORWARD | I.HEAVY, 24)
-			&"throw":
-				if me.char_id == 2 and me.ki >= 200:
-					_press(I.TECH_3, 30) ## Goro's command grab
-					return
-				var mask := _throw_mask(me, opp)
-				_press(mask | I.THROW, 0)
-				_hold(mask, 3) ## a buffered throw reads the held direction
-				_hold(0, 17)
+			&"throw": _queue_throw(me, opp)
 			&"guard": _hold(I.BLOCK, 20)
 			&"palm": _press(palm, 24)
+			&"kime": _plan_kime_prime(state, me, opp, dist, blocking, true)
 			&"sidestep":
 				_sidestep(strafe)
 				_press(I.LIGHT, 9)
@@ -433,6 +428,13 @@ func _think(state: GameState, me: FighterState, opp: FighterState, seen: Diction
 				_hold(0, 1)
 				_press(I.BACK, 12)
 			&"circle": _hold(strafe, 14)
+
+
+## True when a free Read Kime punish can be converted right now.
+func _can_read_kime(me: FighterState, opp: FighterState, dist: int) -> bool:
+	return me.kime_read > 0 and dist <= 2400 and not opp.airborne() \
+		and opp.action not in [A.KNOCKDOWN, A.GETUP] \
+		and (me.action in [A.IDLE, A.BLOCK] or _can_dodge_cancel(me, opp))
 
 
 ## True when a Perfect Dodge can safely cancel into a Read Kime punish without walking into active frames.
@@ -475,10 +477,24 @@ func _kime_tech(state: GameState, me: FighterState, dist: int, reserve_ki: int =
 	return choices[rng % choices.size()]
 
 
+func _queue_throw(me: FighterState, opp: FighterState, reserve_ki: int = 0) -> void:
+	if me.char_id == 2 and me.ki - reserve_ki >= 200 and not _saving:
+		_press(I.TECH_3, 30) ## Goro's command grab
+		return
+	var mask := _throw_mask(me, opp)
+	_press(mask | I.THROW, 0)
+	_hold(mask, 3) ## a buffered throw reads the held direction
+	_hold(0, 17)
+
+
 ## Queues a Kime-eligible finisher (Heavy, Throw, or offensive non-super Technique).
 func _queue_kime_strike(state: GameState, me: FighterState, opp: FighterState, dist: int,
 		blocking: bool, reserve_ki: int = 0, allow_throw: bool = true) -> void:
 	var tech_btn := _kime_tech(state, me, dist, reserve_ki)
+	if allow_throw and dist <= 1300 and opp.action != A.HITSTUN \
+			and _roll(_chance("throw", 20 if blocking else 22)):
+		_queue_throw(me, opp, reserve_ki)
+		return
 	if blocking:
 		if tech_btn != 0 and _roll(35):
 			_press(tech_btn, 18)
@@ -489,14 +505,6 @@ func _queue_kime_strike(state: GameState, me: FighterState, opp: FighterState, d
 		return
 	if tech_btn != 0 and _roll(30):
 		_press(tech_btn, 18)
-	elif allow_throw and dist <= 1250 and opp.action != A.HITSTUN and _roll(_pct("throw", 22)):
-		if me.char_id == 2 and me.ki - reserve_ki >= 200 and not _saving:
-			_press(I.TECH_3, 30)
-		else:
-			var mask := _throw_mask(me, opp)
-			_press(mask | I.THROW, 0)
-			_hold(mask, 3)
-			_hold(0, 17)
 	elif dist <= 1350 and _roll(55):
 		_press(I.BACK | I.HEAVY if _roll(55) else I.HEAVY, 18)
 	else:

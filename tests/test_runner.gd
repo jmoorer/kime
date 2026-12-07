@@ -659,6 +659,35 @@ func test_weighted_gi() -> bool:
 	return true
 
 
+func test_meditation_scales_combat_focus_gains() -> bool:
+	var id := Upgrades.LIST.map(func(u: Dictionary) -> String: return u.name).find("Meditation")
+	assert_eq(id >= 0, true, "Meditation scroll exists")
+	assert_eq(Upgrades.LIST[id].text, "Focus gains from combat are 50% faster.", "Meditation copy reflects Focus")
+	var med := Upgrades.build([id])
+	# Heavy hit: base 20 -> Meditation 30
+	var s := _fight(1300)
+	s.mods = [med, FighterModifiers.new()]
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 30)
+	assert_eq(s.fighters[0].ki, 30, "Meditation scales heavy hit Focus gain (+50%)")
+	# Just Guard: base 35 -> Meditation 52 (35 * 150 / 100)
+	s = _fight(1300)
+	s.mods = [FighterModifiers.new(), med]
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 13)
+	s = _go(s, 0, I.BLOCK, 2)
+	assert_eq(_events.count(&"just_guard"), 1, "Meditation defender just guarded")
+	assert_eq(s.fighters[1].ki, 52, "Meditation scales Just Guard Focus gain (35 -> 52)")
+	# 2 stacks of Meditation (charge_pct = 200): heavy hit gives 40
+	var med2 := Upgrades.build([id, id])
+	s = _fight(1300)
+	s.mods = [med2, FighterModifiers.new()]
+	s = _go(s, I.HEAVY)
+	s = _go(s, 0, 0, 30)
+	assert_eq(s.fighters[0].ki, 40, "two Meditation stacks double combat Focus gain (20 -> 40)")
+	return true
+
+
 ## Each personality must play visibly differently, or the player cannot read it.
 func test_personalities_differ() -> bool:
 	var rows := []
@@ -1340,6 +1369,50 @@ func test_just_guard() -> bool:
 	return true
 
 
+func test_just_guard_no_blockstun_retrigger() -> bool:
+	# 1. Multi-hit tech (mei_rush): Just Guard hit 1, then release+re-press I.BLOCK inside A.BLOCKSTUN.
+	# Hit 2 & 3 connect during A.BLOCKSTUN and MUST NOT grant free repeated Just Guards.
+	var s := _fight(1300, [1, 0])
+	s.fighters[0].ki = 200
+	s = _go(s, I.TECH_2) # mei_rush: startup 14, 3 hits every 8 ticks, blockstun 14
+	for t in 13:
+		s = _go(s, 0, 0)
+	s = _go(s, 0, I.BLOCK, 2) # Hit 1 lands while block held 2 ticks -> Just Guard #1
+	assert_eq(_events.count(&"just_guard"), 1, "mei_rush hit 1 just guarded")
+	assert_eq(s.fighters[1].action, A.BLOCKSTUN, "defender in BLOCKSTUN after hit 1")
+	# Wait out hitstop, stay in BLOCKSTUN until just before hit 2, then tap release+block inside A.BLOCKSTUN
+	while s.hitstop > 0:
+		s = _go(s, 0, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 4)
+	assert_eq(s.fighters[1].action, A.BLOCKSTUN, "still in BLOCKSTUN before tap")
+	s = _go(s, 0, 0) # 1-tick release inside BLOCKSTUN right before hit 2
+	assert_eq(s.fighters[1].action, A.BLOCKSTUN, "1-tick release stays auto-blocking in BLOCKSTUN")
+	s = _go(s, 0, I.BLOCK, 30) # re-press I.BLOCK inside BLOCKSTUN and absorb hits 2 & 3
+	assert_eq(_events.count(&"block") >= 3, true, "all 3 hits of mei_rush blocked")
+	assert_eq(_events.count(&"just_guard"), 1, "tapping release+block inside BLOCKSTUN cannot re-trigger Just Guard")
+	assert_eq(s.fighters[1].ki, 45, "hits 2 & 3 award normal block Focus only (35 + 5 + 5 = 45)")
+	# 2. Normal block on hit 1, then release+re-press inside A.BLOCKSTUN right before hit 2 -> still 0 Just Guards.
+	s = _fight(1300, [1, 0])
+	s.fighters[0].ki = 200
+	s = _go(s, 0, I.BLOCK, 8) # held block > 6 ticks
+	s = _go(s, I.TECH_2, I.BLOCK)
+	for t in 20:
+		s = _go(s, 0, I.BLOCK)
+		if _events.has(&"block"):
+			break
+	assert_eq(_events.count(&"just_guard"), 0, "held block hit 1 is not Just Guard")
+	while s.hitstop > 0:
+		s = _go(s, 0, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 4)
+	assert_eq(s.fighters[1].action, A.BLOCKSTUN, "normal block still in BLOCKSTUN")
+	s = _go(s, 0, 0) # 1-tick release inside BLOCKSTUN right before hit 2
+	s = _go(s, 0, I.BLOCK, 30) # re-press inside BLOCKSTUN before hits 2 & 3
+	assert_eq(_events.count(&"block") >= 3, true, "all 3 hits blocked after held hit 1")
+	assert_eq(_events.count(&"just_guard"), 0, "cannot fish for Just Guard inside BLOCKSTUN after normal block")
+	assert_eq(s.fighters[1].ki, 15, "3 normal blocks award 15 Focus")
+	return true
+
+
 func test_throw_break_and_parry_focus() -> bool:
 	# Defender breaks throw -> +50 Focus to breaker only
 	var s := _go(_fight(), I.THROW)
@@ -1702,6 +1775,47 @@ func test_kime_strike_heavy_throw_tech_and_guardrail() -> bool:
 	s = _go(s, 0, 0, 45)
 	assert_eq(s.fighters[0].action, A.IDLE, "whiffed heavy recovered")
 	assert_eq(s.fighters[0].kime_primed > 80, true, "whiffed heavy preserves kime_primed")
+	return true
+
+
+func test_kime_multihit_mei_rush() -> bool:
+	# Unprimed mei_rush baseline: 3 hits (48, 48, 70 = 166), hitstops (4, 4, 10)
+	var base := _fight(1300, [1, 0])
+	base.fighters[0].ki = 200
+	base = _go(base, I.TECH_2)
+	var base_hs: Array[int] = []
+	for t in 80:
+		var before := _events.count(&"hit")
+		base = _go(base, 0)
+		if _events.count(&"hit") > before:
+			base_hs.append(base.hitstop)
+	assert_eq(base_hs, [4, 4, 10] as Array[int], "baseline mei_rush per-hit hitstops")
+	assert_eq(1000 - base.fighters[1].health, 166, "baseline mei_rush total damage (48+48+70)")
+	assert_eq(_events.count(&"kime_hit"), 0, "baseline mei_rush emits no kime_hit")
+	# Primed Kime mei_rush: all 3 hits deal +40% (67, 67, 98 = 232),
+	# but +6 hitstop and kime_hit emit ONLY once (on hit 1).
+	var ks := _fight(1300, [1, 0])
+	ks.fighters[0].ki = 300
+	ks = _go(ks, I.CHARGE)
+	ks = _go(ks, 0, 0, 8)
+	_events.clear()
+	_raw_events.clear()
+	ks = _go(ks, I.TECH_2)
+	var kime_hs: Array[int] = []
+	var hit_dmgs: Array[int] = []
+	for t in 90:
+		var before := _raw_events.size()
+		ks = _go(ks, 0)
+		for k in range(before, _raw_events.size()):
+			if _raw_events[k].type == &"hit":
+				hit_dmgs.append(_raw_events[k].damage)
+				kime_hs.append(ks.hitstop)
+	assert_eq(hit_dmgs, [67, 67, 98] as Array[int], "kime mei_rush applies +40% damage to all 3 hits")
+	assert_eq(1000 - ks.fighters[1].health, 232, "kime mei_rush total damage (67+67+98)")
+	assert_eq(kime_hs, [10, 4, 10] as Array[int], "kime mei_rush applies +6 hitstop only on first connecting hit")
+	assert_eq(_events.count(&"kime_hit"), 1, "kime mei_rush emits kime_hit exactly once")
+	assert_eq([ks.fighters[0].kime_primed, ks.fighters[0].kime_strike], [0, 0],
+		"kime mei_rush consumes kime_primed and clears latch")
 	return true
 
 
@@ -2134,82 +2248,119 @@ func test_ai_purposeful_kime_prime() -> bool:
 	return true
 
 
-func test_ai_converts_read_kime_and_primed() -> bool:
-	# 1. Free Read Kime after Just Guard (ki == 35 < 100): Hard AI converts immediately into Kime Strike,
-	# even if it was mid-block plan, and never presses I.CHARGE.
-	var jg_converts := 0
-	var jg_charges := 0
-	for seed in 6:
-		var s := _after_just_guard([0, 0])
-		# Keep close enough for counter-strike after pushback
-		s.fighters[0].pos_x = -500
-		s.fighters[1].pos_x = 500
+func test_ai_kime_prime_before_throw_and_close_neutral() -> bool:
+	# 1. Against a blocking opponent at close range, Hard Opportunist AI can Kime Prime -> Throw (kime_hit via grab).
+	var kime_throws := 0
+	for seed in 8:
+		var s := _fight(1150, [0, 0])
+		s.fighters[0].ki = 150
+		s = _go(s, 0, I.BLOCK, 12)
 		var ai := AIController.new()
-		ai.fighter_index = 1
+		ai.fighter_index = 0
 		ai.difficulty = AIController.Difficulty.HARD
-		ai.rng = 1100 + seed * 31
+		ai.personality = 4 # Opportunist (high throw weight)
+		ai.rng = 1700 + seed * 31
+		var saw_prime := false
+		var saw_grab := false
+		var saw_kime_hit := false
+		for t in 120:
+			var inp := ai.decide(s)
+			var frames: Array[InputFrame] = [inp, I.new(I.BLOCK)]
+			s = Sim.step(s, frames)
+			for e in s.events:
+				if e.type == &"kime_prime" and e.who == 0:
+					saw_prime = true
+				elif e.type == &"grab" and e.who == 0 and saw_prime:
+					saw_grab = true
+				elif e.type == &"kime_hit" and e.who == 0 and saw_grab:
+					saw_kime_hit = true
+		if saw_kime_hit:
+			kime_throws += 1
+	assert_eq(kime_throws >= 3, true, "Hard Opportunist AI primes Kime before Throw against blocker (%d/8)" % kime_throws)
+	# 2. Close-range neutral (non-blocking opponent): Hard AI can Kime Prime -> Heavy/Throw directly.
+	var neutral_primes := 0
+	var neutral_kime_hits := 0
+	for seed in 16:
+		var s := _fight(1150, [0, 0])
+		s.fighters[0].ki = 150
+		var ai := AIController.new()
+		ai.fighter_index = 0
+		ai.difficulty = AIController.Difficulty.HARD
+		ai.rng = 2100 + seed * 37
+		var saw_neutral_prime := false
+		var saw_kime_hit := false
+		for t in 100:
+			var was_idle := s.fighters[0].action == A.IDLE
+			var inp := ai.decide(s)
+			var frames: Array[InputFrame] = [inp, I.new(0)]
+			s = Sim.step(s, frames)
+			for e in s.events:
+				if e.type == &"kime_prime" and e.who == 0 and was_idle:
+					saw_neutral_prime = true
+				elif e.type == &"kime_hit" and e.who == 0 and saw_neutral_prime:
+					saw_kime_hit = true
+		if saw_neutral_prime:
+			neutral_primes += 1
+		if saw_kime_hit:
+			neutral_kime_hits += 1
+	assert_eq(neutral_primes >= 3, true, "Hard AI primes Kime in close-range neutral (%d/16)" % neutral_primes)
+	assert_eq(neutral_kime_hits >= 2, true, "Hard AI converts close-range neutral Kime Prime (%d/16)" % neutral_kime_hits)
+	return true
+
+
+func _scan_ai_kime_converts(setup: Callable, ai_index: int, base_seed: int, stride: int,
+		runs: int = 6) -> Array[int]:
+	var converts := 0
+	var charges := 0
+	for seed in runs:
+		var s: GameState = setup.call()
+		var ai := AIController.new()
+		ai.fighter_index = ai_index
+		ai.difficulty = AIController.Difficulty.HARD
+		ai.rng = base_seed + seed * stride
 		var hit_kime := false
 		for t in 80:
 			var inp := ai.decide(s)
 			if inp.held(I.CHARGE):
-				jg_charges += 1
-			var frames: Array[InputFrame] = [I.new(0), inp]
+				charges += 1
+			var frames: Array[InputFrame] = [I.new(0), I.new(0)]
+			frames[ai_index] = inp
 			s = Sim.step(s, frames)
 			for e in s.events:
-				if e.type == &"kime_hit" and e.who == 1:
+				if e.type == &"kime_hit" and e.who == ai_index:
 					hit_kime = true
 		if hit_kime:
-			jg_converts += 1
-	assert_eq(jg_charges, 0, "Just Guard Read Kime never presses I.CHARGE")
-	assert_eq(jg_converts, 6, "Hard AI converts every Just Guard Read Kime into Kime Strike (%d/6)" % jg_converts)
+			converts += 1
+	return [converts, charges]
+
+
+func test_ai_converts_read_kime_and_primed() -> bool:
+	# 1. Free Read Kime after Just Guard (ki == 35 < 100): Hard AI converts immediately into Kime Strike,
+	# even if it was mid-block plan, and never presses I.CHARGE.
+	var jg := _scan_ai_kime_converts(func() -> GameState:
+		var s := _after_just_guard([0, 0])
+		s.fighters[0].pos_x = -500
+		s.fighters[1].pos_x = 500
+		return s, 1, 1100, 31)
+	assert_eq(jg[1], 0, "Just Guard Read Kime never presses I.CHARGE")
+	assert_eq(jg[0], 6, "Hard AI converts every Just Guard Read Kime into Kime Strike (%d/6)" % jg[0])
 
 	# 2. Free Read Kime after Perfect Dodge (ki == 60 < 100): Hard AI converts into Kime Strike.
-	var pd_converts := 0
-	var pd_charges := 0
-	for seed in 6:
+	var pd := _scan_ai_kime_converts(func() -> GameState:
 		var s := _after_perfect_dodge([0, 0])
 		s.fighters[0].pos_x = -500
 		s.fighters[0].pos_z = 0
 		s.fighters[1].pos_x = 500
 		s.fighters[1].pos_z = 0
-		var ai := AIController.new()
-		ai.fighter_index = 1
-		ai.difficulty = AIController.Difficulty.HARD
-		ai.rng = 1300 + seed * 43
-		var hit_kime := false
-		for t in 80:
-			var inp := ai.decide(s)
-			if inp.held(I.CHARGE):
-				pd_charges += 1
-			var frames: Array[InputFrame] = [I.new(0), inp]
-			s = Sim.step(s, frames)
-			for e in s.events:
-				if e.type == &"kime_hit" and e.who == 1:
-					hit_kime = true
-		if hit_kime:
-			pd_converts += 1
-	assert_eq(pd_charges, 0, "Perfect Dodge Read Kime never presses I.CHARGE")
-	assert_eq(pd_converts, 6, "Hard AI converts every Perfect Dodge Read Kime into Kime Strike (%d/6)" % pd_converts)
+		return s, 1, 1300, 43)
+	assert_eq(pd[1], 0, "Perfect Dodge Read Kime never presses I.CHARGE")
+	assert_eq(pd[0], 6, "Hard AI converts every Perfect Dodge Read Kime into Kime Strike (%d/6)" % pd[0])
 
 	# 3. Already paid-primed (kime_primed > 0, ki == 0): Hard AI prioritizes converting into Kime Strike.
-	var primed_converts := 0
-	for seed in 6:
+	var primed := _scan_ai_kime_converts(func() -> GameState:
 		var s := _fight(1200, [0, 0])
 		s.fighters[0].kime_primed = 100
 		s.fighters[0].ki = 0
-		var ai := AIController.new()
-		ai.fighter_index = 0
-		ai.difficulty = AIController.Difficulty.HARD
-		ai.rng = 1500 + seed * 47
-		var hit_kime := false
-		for t in 80:
-			var inp := ai.decide(s)
-			var frames: Array[InputFrame] = [inp, I.new(0)]
-			s = Sim.step(s, frames)
-			for e in s.events:
-				if e.type == &"kime_hit" and e.who == 0:
-					hit_kime = true
-		if hit_kime:
-			primed_converts += 1
-	assert_eq(primed_converts >= 5, true, "Hard AI prioritizes converting kime_primed into Kime Strike (%d/6)" % primed_converts)
+		return s, 0, 1500, 47)
+	assert_eq(primed[0] >= 5, true, "Hard AI prioritizes converting kime_primed into Kime Strike (%d/6)" % primed[0])
 	return true
