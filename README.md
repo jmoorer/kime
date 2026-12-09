@@ -18,7 +18,7 @@ Start with [docs/HANDOFF.md](docs/HANDOFF.md), then [GDD](docs/GDD.md), [BETA_SC
 ## Play
 Tournament Run (5 fights, pick a scroll after each win) or Versus against the AI. Ren (X Bot) and Mei (Y Bot).
 
-**Training** puts you in the White Hall, an endless pale room, against a dummy. No rounds or timer, health and Ki refill, and the ring is flat with no ring-outs (its edge is a wall), and a KO puts both fighters back on their marks. A panel shows your last move's frame data and the latest combo's hits and damage. Esc sets the dummy (Stand, Block, Jump, Dodge, CPU) or resets positions; backquote shows the hitboxes.
+**Training** puts you in the White Hall, an endless pale room, against a dummy. No rounds or timer, health and Focus refill, and the ring is flat with no ring-outs (its edge is a wall), and a KO puts both fighters back on their marks. A panel shows your last move's frame data and the latest combo's hits and damage. Esc sets the dummy (Stand, Block, Jump, Dodge, CPU) or resets positions; backquote shows the hitboxes.
 
 | Input | Action |
 |---|---|
@@ -27,8 +27,8 @@ Tournament Run (5 fights, pick a scroll after each win) or Versus against the AI
 | Space | Jump, double jump, air dash with a direction, recover when knocked away |
 | Shift, + direction | Block, dodge |
 | E, + direction | Throw (+W hurl, +S slam, +A or D swing left or right), or break a throw |
-| Q R F, Q+R | Techniques, super |
-| C (hold) | Charge Ki |
+| Q R F, Q+R | Techniques, super (3 Focus pips) |
+| C | Kime Prime: spend 1 Focus pip so your next heavy, throw or technique is a Kime Strike |
 | Esc | Pause |
 | ` (backquote) | Debug view: attack spheres, hurt capsules, throw reach |
 
@@ -43,7 +43,7 @@ Two players on one keyboard, from **Hotseat test** on the title screen. A side c
 | Right Shift, + direction | Block, dodge |
 | P, + arrow | Throw (+Up hurl, +Down slam, +Left or Right swing), or break a throw |
 | U I O, U+I | Techniques, super |
-| M (hold) | Charge Ki |
+| M | Kime Prime |
 
 Some keyboards drop keys when many are held at once.
 
