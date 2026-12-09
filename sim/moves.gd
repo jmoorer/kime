@@ -72,7 +72,7 @@ const TABLE := [
 	# Mei
 	{"name": "mei_flicker", "tech": true, "cost": 100, "startup": 8, "active": 0, "recovery": 8,
 		"teleport": "behind", "invuln": 14},
-	{"name": "mei_rush", "tech": true, "cost": 200, "startup": 14, "active": 24, "recovery": 20,
+	{"name": "mei_rush", "tech": true, "cost": 100, "startup": 14, "active": 24, "recovery": 20,
 		"damage": 48, "hits": 3, "hit_every": 8, "finisher": "mei_rush_end", "hitstun": 28,
 		"blockstun": 14, "hitstop": 4, "kb": 20, "lunge": 190, "reach": 1100, "r": 550, "juggle": 1},
 	{"name": "mei_rush_end", "tech": true, "damage": 70, "hitstun": 34, "blockstun": 16,

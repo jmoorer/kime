@@ -4,7 +4,7 @@ extends Node
 const NAMES := ["Ren", "Mei", "Goro", "Sora"]
 const BLURB := [
 	"All-rounder\nQ Afterimage Step · 1 Focus\nR Palm Burst (hold) · 2 Focus\nF Rising Fang · 1 Focus\nSuper: Hundred Fist Rush",
-	"Speed and rushdown\nQ Flicker · 1 Focus\nR Mirror Rush · 2 Focus\nF Needle Dive · 1 Focus\nSuper: Thousand Image Barrage",
+	"Speed and rushdown\nQ Flicker · 1 Focus\nR Mirror Rush · 1 Focus\nF Needle Dive · 1 Focus\nSuper: Thousand Image Barrage",
 	"Grappler\nQ Iron Body (armor) · 1 Focus\nR Kiai Shout · 1 Focus\nF Giant Swing (grab) · 2 Focus\nSuper: Avalanche Press",
 	"Counterfighter\nQ Still Water (parry) · 1 Focus\nR Riposte · 2 Focus\nF Low Tide (launcher) · 1 Focus\nSuper: Ten Thousand Ripples",
 ]
