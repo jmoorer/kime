@@ -42,5 +42,12 @@ An original 3D third-person 1v1 martial-arts fighter. It has the feel of tournam
 - Are the frame-data and damage numbers just starting values to tune? *Assumed yes.*
 
 ## Recommended next step
-Run the [fight-feel plan](superpowers/plans/2026-11-30-fight-feel.md) (spec: [fight feel](superpowers/specs/2026-11-30-fight-feel-design.md)), then the M2 playtest gate in ROADMAP.md. M1–M3 code gaps are already closed.
-The [technique pool](superpowers/plans/2026-11-30-technique-pool.md) waits for M4; recheck it against the code before starting.
+Next planned experiment (branch `exp/kime-focus-roguelike`, starting with Phase 1):
+- **Kime Focus & 3-Act Roguelike Tournament:** tracked in GitHub issue `#3` (`jmoorer/kime`, labelled `ready-for-agent`).
+  - Phase 1: 3-pip Focus meter + Kime Prime (`C`) / Guard Shatter (replaces 5-bar DBZ charge meter; does not lean on ring-outs).
+  - Phase 2: Build-defining Martial Principles, Pre-Fight Vows, expanded dedicated Style Theft.
+  - Phase 3: 3-Act structure (1-round Qualifiers → alive 8-fighter bracket → Final boss twist) + branching Downtime Nodes + profile split.
+
+Earlier plans (still in repo for reference):
+- [fight-feel plan](superpowers/plans/2026-11-30-fight-feel.md) (spec: [fight feel](superpowers/specs/2026-11-30-fight-feel-design.md)) — M1–M3 code gaps are already closed.
+- [technique pool](superpowers/plans/2026-11-30-technique-pool.md) — waits for M4; recheck against current `run/` and Phase 2 Style Theft before starting.
