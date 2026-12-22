@@ -1176,3 +1176,110 @@ func test_walking_never_pushes_a_rival_off_the_ring() -> bool:
 		assert_eq(s.fighters[1].pos_x <= Sim.RING_HALF, true, "rival stays on the ring")
 	return true
 
+
+func test_crossup_hits_blocking_defender() -> bool:
+	# Mei teleports behind a defender holding block: defender stays facing forward and eats the back-hit.
+	var s := _fight(1300, [1, 0])
+	s.fighters[0].ki = 100
+	s = _go(s, 0, I.BLOCK, 4)
+	s = _go(s, I.TECH_1, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 18)
+	assert_eq(s.fighters[0].pos_x > s.fighters[1].pos_x, true, "Mei teleported behind defender")
+	assert_eq(s.fighters[1].face_x < 0, true, "blocking defender did not auto-turn")
+	_events.clear()
+	s = _go(s, I.LIGHT, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 15)
+	assert_eq(_events.has(&"hit"), true, "crossup hits unblocked")
+	assert_eq(_events.has(&"block"), false, "crossup is not blocked")
+	assert_eq(s.fighters[1].health < 1000, true, "crossup deals damage")
+	# Dropping block for a tick lets the defender re-face and block the follow-up.
+	s = _fight(1300, [1, 0])
+	s.fighters[0].ki = 100
+	s = _go(s, 0, I.BLOCK, 4)
+	s = _go(s, I.TECH_1, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 16)
+	s = _go(s, 0, 0, 1) # release block to re-face
+	s = _go(s, 0, I.BLOCK, 2)
+	assert_eq(s.fighters[1].face_x > 0, true, "releasing block re-faces the rival")
+	_events.clear()
+	s = _go(s, I.LIGHT, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 15)
+	assert_eq(_events.has(&"block"), true, "re-faced defender blocks cleanly")
+	assert_eq(s.fighters[1].health, 1000, "re-faced block takes no damage")
+	return true
+
+
+func test_guard_meter_drain_regen_and_break() -> bool:
+	# Sweep drains heavy guard on block; guard pauses while holding block and regenerates after release.
+	var s := _fight()
+	s = _go(s, 0, I.BLOCK, 4)
+	s = _go(s, I.LEFT | I.HEAVY, I.BLOCK)
+	s = _go(s, 0, I.BLOCK, 40)
+	assert_eq(_events.has(&"block"), true, "sweep blocked")
+	var after_sweep := s.fighters[1].guard
+	assert_eq(after_sweep, FighterState.MAX_GUARD - 350, "sweep drains 350 guard")
+	# Serialize/deserialize preserves guard and guard_delay.
+	var copy := GameState.deserialize(s.serialize())
+	assert_eq([copy.fighters[1].guard, copy.fighters[1].guard_delay],
+		[s.fighters[1].guard, s.fighters[1].guard_delay], "guard state serializes")
+	# Still holding block: guard does not regenerate.
+	s = _go(s, 0, I.BLOCK, Sim.GUARD_REGEN_DELAY + 20)
+	assert_eq(s.fighters[1].guard, after_sweep, "guard does not regen while blocking")
+	# Release block: regenerates after delay.
+	s = _go(s, 0, 0, Sim.GUARD_REGEN_DELAY + 30)
+	assert_eq(s.fighters[1].guard > after_sweep, true, "guard regens when not blocking")
+	# Sustained blocking drains guard to 0 and triggers Guard Break.
+	s = _fight()
+	s = _go(s, 0, I.BLOCK, 4)
+	var broke := false
+	var break_stun := 0
+	for k in 3:
+		while s.fighters[0].action != A.IDLE:
+			s = _go(s, 0, I.BLOCK)
+		s.fighters[0].pos_x = -600
+		s.fighters[1].pos_x = 600
+		s = _go(s, I.LEFT | I.HEAVY, I.BLOCK)
+		for t in 55:
+			s = _go(s, 0, I.BLOCK)
+			if s.events.any(func(e: Dictionary) -> bool: return e.type == &"guard_break"):
+				broke = true
+				break_stun = s.fighters[1].stun
+				assert_eq(s.fighters[1].action, A.HITSTUN, "guard break enters HITSTUN")
+				assert_eq(s.fighters[1].guard, FighterState.MAX_GUARD, "guard refills on break")
+				break
+	assert_eq(broke, true, "3 blocked sweeps trigger guard_break")
+	assert_eq(break_stun, Sim.GUARD_BREAK_STUN, "guard break applies extended stun")
+	return true
+
+
+func test_tightened_throw_timings_and_tech() -> bool:
+	for n: String in ["throw_neutral", "throw_fwd", "throw_slam", "throw_left", "throw_right"]:
+		var st: int = Moves.get_move(Moves.id_of(n)).startup
+		assert_eq(st >= 26 and st <= 32, true, "%s tightened startup (%d)" % [n, st])
+	var giant_st: int = Moves.get_move(Moves.id_of("throw_giant")).startup
+	assert_eq(giant_st >= 38 and giant_st <= 42, true, "throw_giant tightened startup (%d)" % giant_st)
+	assert_eq(Sim.THROW_TECH_TICKS, 10, "throw tech window preserved")
+	# Normal throw completes well before the old 48-tick hold (~74 ticks total).
+	var s := _go(_fight(), I.THROW)
+	s = _go(s, 0, 0, 40)
+	assert_eq(s.fighters[1].health, 880, "normal throw releases and damages within 40 ticks")
+	s = _go(s, 0, 0, 20)
+	assert_eq(s.fighters[0].action, A.IDLE, "thrower recovers within 60 ticks")
+	# Giant Swing completes at its tightened timing.
+	s = _fight(1300, [2, 0])
+	s.fighters[0].ki = 200
+	s = _go(s, I.TECH_3)
+	s = _go(s, 0, 0, 72)
+	assert_eq(s.fighters[1].health, 810, "throw_giant damages within 72 ticks")
+	assert_eq(s.fighters[0].action, A.IDLE, "throw_giant recovers within 72 ticks")
+	# Tech succeeds on tick 10 of hold, and fails on tick 11 (after THROW_TECH_TICKS).
+	s = _go(_fight(), I.THROW)
+	s = _go(s, 0, 0, 14) # grab connects on tick 6 -> next tick is hold tick 10
+	s = _go(s, 0, I.THROW)
+	assert_eq(_events.has(&"throw_tech"), true, "tech works on final window tick (tick 10)")
+	s = _go(_fight(), I.THROW)
+	s = _go(s, 0, 0, 15) # next tick is hold tick 11 -> past THROW_TECH_TICKS
+	s = _go(s, 0, I.THROW)
+	assert_eq(_events.has(&"throw_tech"), false, "tech fails after window closes (tick 11)")
+	return true
+

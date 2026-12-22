@@ -22,6 +22,7 @@ const DEFAULTS := {
 	"unblockable": false, "backstep": 0, ## backstep: mm per tick hopped back as the move starts
 	"recoil": false, ## a shot fired off the ring pushes the shooter back toward it
 	"ki_attack": false, ## counts as a ki attack (run rule: every fighter keeps one)
+	"guard_damage": 0, ## guard meter drain on block (0 = derive from move class and damage)
 }
 
 const TABLE := [
@@ -40,16 +41,19 @@ const TABLE := [
 	{"name": "launcher", "startup": 12, "active": 4, "recovery": 22, "damage": 50, "hitstun": 40,
 		"blockstun": 12, "hitstop": 8, "kb": 12, "launch": 150, "heavy": true, "ki": 15,
 		"juggle": 2, "launcher": true, "lunge": 35, "reach": 1000, "r": 450},
+	# Guard-crush pressure: sweep drains heavy guard on block (3 sweeps shatter full guard).
 	{"name": "sweep", "startup": 16, "active": 5, "recovery": 20, "damage": 60, "hitstun": 24,
 		"blockstun": 12, "hitstop": 7, "kb": 70, "knockdown": 90, "heavy": true, "ki": 15,
-		"track": true, "juggle": 4, "reach": 1200, "y": 700, "r": 520, "lunge": 25},
+		"track": true, "juggle": 4, "reach": 1200, "y": 700, "r": 520, "lunge": 25,
+		"guard_damage": 350},
 	{"name": "air1", "air": true, "startup": 5, "active": 4, "recovery": 8, "damage": 25,
 		"chain_light": "air2", "chain_heavy": true, "hitstun": 24, "reach": 900, "y": 1000, "r": 480, "kb": 22},
 	{"name": "air2", "air": true, "startup": 5, "active": 4, "recovery": 10, "damage": 25,
 		"chain_heavy": true, "hitstun": 26, "reach": 950, "y": 1000, "r": 480, "kb": 22},
+	# Air heavy overhead: elevated guard drain to punish passive blocking.
 	{"name": "air_heavy", "air": true, "startup": 10, "active": 5, "recovery": 14, "damage": 55,
 		"hitstun": 30, "hitstop": 7, "kb": 150, "pop": 60, "heavy": true, "ki": 15, "juggle": 3,
-		"reach": 1100, "y": 950, "r": 520},
+		"reach": 1100, "y": 950, "r": 520, "guard_damage": 280},
 	{"name": "spike", "air": true, "startup": 14, "active": 5, "recovery": 18, "damage": 60,
 		"hitstun": 36, "hitstop": 10, "kb": 40, "spike": true, "heavy": true, "ki": 15, "juggle": 3,
 		"reach": 950, "y": 600, "r": 600},
@@ -93,7 +97,7 @@ const TABLE := [
 	{"name": "gr_stomp", "tech": true, "cost": 200, "startup": 20, "active": 4, "recovery": 26,
 		"damage": 90, "hitstun": 40, "blockstun": 18, "hitstop": 10, "kb": 160, "launch": 120,
 		"reach": 300, "y": 300, "r": 1700, "juggle": 3},
-	{"name": "throw_giant", "tech": true, "cost": 200, "startup": 60, "active": 0, "recovery": 16,
+	{"name": "throw_giant", "tech": true, "cost": 200, "startup": 40, "active": 0, "recovery": 16,
 		"damage": 190, "kb": 280, "pop": 120, "toss": [1000, 0], "grab_range": 2100, "no_tech": true,
 		"lunge": 110},
 	{"name": "gr_super", "tech": true, "super": true, "cost": 400, "startup": 10, "active": 50,
@@ -137,15 +141,15 @@ const TABLE := [
 		"damage": 60, "hitstun": 24, "blockstun": 12, "hitstop": 6, "kb": 120, "projectile": true,
 		"shot_speed": 260, "r": 220, "clash": true, "juggle": 2, "recoil": true, "ki_attack": true},
 	# Throws: `startup` is the release tick of a connected grab, not a hitbox delay.
-	{"name": "throw_neutral", "startup": 48, "active": 0, "recovery": 12, "damage": 120, "kb": 130,
+	{"name": "throw_neutral", "startup": 30, "active": 0, "recovery": 12, "damage": 120, "kb": 130,
 		"pop": 90, "toss": [-1000, 0]},
-	{"name": "throw_fwd", "startup": 48, "active": 0, "recovery": 12, "damage": 100, "kb": 220,
+	{"name": "throw_fwd", "startup": 28, "active": 0, "recovery": 12, "damage": 100, "kb": 220,
 		"pop": 110, "toss": [1000, 0]},
-	{"name": "throw_slam", "startup": 48, "active": 0, "recovery": 12, "damage": 150, "kb": 20,
+	{"name": "throw_slam", "startup": 32, "active": 0, "recovery": 12, "damage": 150, "kb": 20,
 		"pop": -60, "toss": [1000, 0]},
-	{"name": "throw_left", "startup": 48, "active": 0, "recovery": 12, "damage": 110, "kb": 160,
+	{"name": "throw_left", "startup": 28, "active": 0, "recovery": 12, "damage": 110, "kb": 160,
 		"pop": 90, "toss": [0, -1000]},
-	{"name": "throw_right", "startup": 48, "active": 0, "recovery": 12, "damage": 110, "kb": 160,
+	{"name": "throw_right", "startup": 28, "active": 0, "recovery": 12, "damage": 110, "kb": 160,
 		"pop": 90, "toss": [0, 1000]},
 	# Run starter ki attack: a point-blank palm blast, short reach, no shot
 	{"name": "pool_palm", "tech": true, "cost": 100, "startup": 9, "active": 3, "recovery": 20,
@@ -180,7 +184,7 @@ const TABLE := [
 		"juggle": 2, "launcher": true, "lunge": 35, "reach": 950, "r": 450},
 	{"name": "bx_sweep", "startup": 14, "active": 5, "recovery": 18, "damage": 55, "hitstun": 26,
 		"blockstun": 12, "hitstop": 7, "kb": 90, "heavy": true, "ki": 15, "track": true, "juggle": 3,
-		"reach": 1050, "y": 1050, "r": 520, "lunge": 30},
+		"reach": 1050, "y": 1050, "r": 520, "lunge": 30, "guard_damage": 320},
 ]
 
 ## Per-kit normal overrides: char_id -> {slot: move}. Kits not listed use the shared normals.

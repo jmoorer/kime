@@ -385,6 +385,18 @@ func _on_event(e: Dictionary) -> void:
 			views[who].flash_color = Color(0.35, 0.65, 1.0)
 			camera.add_shake(0.12 * e.strength)
 			sfx.play("block", quiet)
+		&"guard_break":
+			vfx.block(pos, 3)
+			vfx.hit(pos, Color(1.0, 0.35, 0.2), 3)
+			views[who].flash = 0.9
+			views[who].flash_color = Color(1.0, 0.3, 0.2)
+			camera.add_shake(0.65)
+			camera.punch = 0.5
+			hud.lines = 0.8
+			hud.flash = 0.25
+			hud.announce("GUARD BREAK!", "", 0.65, Color(1.0, 0.35, 0.25))
+			sfx.play("hit_heavy", quiet)
+			sfx.play("block", quiet)
 		&"parry":
 			views[who].spawn_ghost(vfx, Color(1.0, 0.95, 0.7), 0.6)
 			hud.announce("COUNTER", "", 0.45, Color(1.0, 0.92, 0.6))

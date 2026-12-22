@@ -73,11 +73,11 @@ const IDLES := ["idle_karate", "idle_capo", "idle_mma", "idle_box"]
 ## Connected throws, keyed by the thrower's move. Clip seconds: attacker plays start to
 ## contact until the release tick then on to end; victim plays start to end until release.
 const THROWS := {
-	"throw_neutral": {"attacker": ["throw", 1.9, 2.95, 3.6], "victim": ["thrown", 1.9, 2.95]},
-	"throw_slam": {"attacker": ["takedown", 0.15, 1.45, 2.3], "victim": ["taken_down", 0.15, 1.3]},
-	"throw_fwd": {"attacker": ["mma_kick", 0.2, 0.67, 1.3], "victim": ["hit_body", 0.0, 0.45]},
-	"throw_left": {"attacker": ["spin_kick", 0.95, 1.9, 2.8], "victim": ["hit_body", 0.0, 0.45]},
-	"throw_right": {"attacker": ["roundhouse", 0.4, 1.05, 1.75], "victim": ["hit_body", 0.0, 0.45]},
+	"throw_neutral": {"attacker": ["throw", 2.15, 2.95, 3.45], "victim": ["thrown", 2.15, 2.95]},
+	"throw_slam": {"attacker": ["takedown", 0.35, 1.45, 2.05], "victim": ["taken_down", 0.35, 1.3]},
+	"throw_fwd": {"attacker": ["throw", 2.05, 2.7, 3.3], "victim": ["thrown", 2.05, 2.7]},
+	"throw_left": {"attacker": ["slammer", 4.65, 5.25, 5.85], "victim": ["slammed", 4.65, 5.25]},
+	"throw_right": {"attacker": ["slammer", 4.85, 5.45, 6.05], "victim": ["slammed", 4.85, 5.45]},
 	"throw_giant": {"attacker": ["slammer", 4.5, 5.7, 6.3], "victim": ["slammed", 4.5, 5.9]},
 }
 

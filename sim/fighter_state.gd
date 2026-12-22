@@ -9,11 +9,12 @@ enum Action {
 
 const MAX_HEALTH := 1000
 const MAX_KI := 500 ## 5 segments of 100; FighterModifiers.max_ki_bonus raises it to 7
+const MAX_GUARD := 1000 ## drains on blocked hits; hitting 0 triggers Guard Break
 
 ## Everything that serializes, in order. A new var must be listed here.
 const FIELDS: Array[StringName] = [
 	&"char_id", &"pos_x", &"pos_y", &"pos_z", &"vel_x", &"vel_y", &"vel_z", &"face_x", &"face_z",
-	&"health", &"ki", &"action", &"action_tick", &"move_id", &"move_tick", &"stun",
+	&"health", &"ki", &"guard", &"guard_delay", &"action", &"action_tick", &"move_id", &"move_tick", &"stun",
 	&"jumps_used", &"air_dashes_used", &"prev_buttons", &"buf", &"buf_age", &"tap_dir",
 	&"tap_age", &"dodge_age", &"dodge_count", &"dodge_dir", &"no_invuln", &"perfect",
 	&"hits_done", &"connected", &"combo_hits", &"combo_damage", &"juggle", &"spike_used",
@@ -31,6 +32,8 @@ var face_x: int = 1000 ## unit vector * 1000
 var face_z: int = 0
 var health: int = MAX_HEALTH
 var ki: int = 0
+var guard: int = MAX_GUARD
+var guard_delay: int = 0 ## ticks remaining before guard regenerates
 var action: int = Action.IDLE
 var action_tick: int = 0
 var move_id: int = 0 ## indexes Moves.TABLE

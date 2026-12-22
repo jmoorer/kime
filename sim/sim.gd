@@ -40,6 +40,9 @@ const JUGGLE_LIMIT := 10
 const THROW_RANGE := 1350
 const THROW_TECH_TICKS := 10
 const SUPER_FREEZE := 40
+const GUARD_REGEN_DELAY := 45 ## ticks after blocking before guard starts regenerating
+const GUARD_REGEN_RATE := 4 ## guard recovered per tick when not blocking
+const GUARD_BREAK_STUN := 32 ## hitstun ticks when guard breaks
 
 const DIRS := I.FORWARD | I.BACK | I.LEFT | I.RIGHT
 const BUFFERED := I.LIGHT | I.HEAVY | I.JUMP | I.THROW | I.TECH_1 | I.TECH_2 | I.TECH_3
@@ -222,6 +225,11 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 	f.tap_age += 1
 	if f.invuln > 0:
 		f.invuln -= 1
+	if f.action not in [A.BLOCK, A.BLOCKSTUN]:
+		if f.guard_delay > 0:
+			f.guard_delay -= 1
+		elif f.guard < FighterState.MAX_GUARD:
+			f.guard = mini(FighterState.MAX_GUARD, f.guard + GUARD_REGEN_RATE)
 	var dir_press := pressed & DIRS
 	var double_tap := 0
 	if dir_press != 0:
@@ -235,8 +243,10 @@ static func _control(s: GameState, i: int, input: InputFrame, pressed: int) -> v
 
 	match f.action:
 		A.IDLE, A.BLOCK:
-			_face(f, opp)
 			var blocking := input.held(I.BLOCK)
+			# Only auto-face when idle or releasing block; holding block locks facing so crossups land.
+			if f.action != A.BLOCK or not blocking:
+				_face(f, opp)
 			if _try_actions(s, i, input):
 				pass
 			elif blocking and dir_press != 0:
@@ -926,6 +936,20 @@ static func _evades(s: GameState, i: int, m: Dictionary) -> bool:
 	return not m.track or f.perfect == 1
 
 
+## Guard meter drain on a blocked hit. Uses explicit `guard_damage` when authored,
+## otherwise scales by move class (lights < heavies/techniques/charged shots; supers per-hit).
+static func _guard_damage(m: Dictionary, base: int) -> int:
+	if m.guard_damage > 0:
+		return m.guard_damage
+	if m.super:
+		return maxi(35, base * 12 / 10)
+	if m.tech:
+		return maxi(100, base * 16 / 10)
+	if m.heavy:
+		return maxi(160, base * 28 / 10)
+	return maxi(60, base * 22 / 10)
+
+
 ## Returns 1 for a hit, 2 for a block.
 static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: int,
 		pos: Vector3i, bonus_damage: int = 0) -> int:
@@ -949,13 +973,28 @@ static func _apply_hit(s: GameState, i: int, m: Dictionary, dir_x: int, dir_z: i
 		return 2
 
 	if def.action in [A.BLOCK, A.BLOCKSTUN] and not airborne and front and not m.unblockable:
+		if m.tech and def.health > 1:
+			def.health = maxi(1, def.health - base / 10)
+		def.guard = maxi(0, def.guard - _guard_damage(m, base))
+		def.guard_delay = GUARD_REGEN_DELAY
+		if def.guard == 0:
+			def.guard = FighterState.MAX_GUARD
+			def.guard_delay = 0
+			_enter(def, A.HITSTUN)
+			def.stun = GUARD_BREAK_STUN
+			def.react = 2
+			def.buf = 0
+			var break_push: int = maxi(45, kb * 7 / 10)
+			def.vel_x = dir_x * break_push / 1000
+			def.vel_z = dir_z * break_push / 1000
+			s.hitstop = maxi(s.hitstop, 12)
+			s.events.append({"type": &"guard_break", "who": 1 - i, "pos": pos})
+			return 1
 		_enter(def, A.BLOCKSTUN)
 		def.stun = m.blockstun
 		var push: int = maxi(35, kb * 6 / 10)
 		def.vel_x = dir_x * push / 1000
 		def.vel_z = dir_z * push / 1000
-		if m.tech and def.health > 1:
-			def.health = maxi(1, def.health - base / 10)
 		_gain_ki(s, 1 - i, 5)
 		s.hitstop = maxi(s.hitstop, maxi(2, m.hitstop - 2))
 		s.events.append({"type": &"block", "who": 1 - i, "pos": pos, "strength": 2 if m.heavy or m.tech else 1})

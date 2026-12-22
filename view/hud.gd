@@ -192,6 +192,11 @@ func _draw_bars() -> void:
 		var color := Color(1.0, 0.82, 0.2) if ratio > 0.3 else Color(1.0, 0.45, 0.2).lerp(Color.WHITE, 0.25 + 0.25 * sin(_time * 12.0))
 		_quad(36 + bar * (1.0 - ratio), 36 + bar, 26, 26, color, 9, m, size.x)
 		_quad(36 + bar * (1.0 - ratio), 36 + bar, 26, 8, Color(1, 1, 1, 0.35), 3, m, size.x)
+		# Guard meter: slim bar directly beneath health, flashes red when near breaking
+		var guard_ratio := clampf(f.guard / float(FighterState.MAX_GUARD), 0.0, 1.0)
+		_quad(34, 38 + bar, 57, 5, Color(0.05, 0.02, 0.08, 0.85), 2, m, size.x)
+		var gc := Color(0.35, 0.78, 1.0) if guard_ratio > 0.35 else Color(1.0, 0.35, 0.2).lerp(Color.WHITE, 0.25 + 0.25 * sin(_time * 16.0))
+		_quad(36 + bar * (1.0 - guard_ratio), 36 + bar, 58, 3, gc, 1, m, size.x)
 		for k in (0 if training else Sim.ROUNDS_TO_WIN):
 			var x := 36 + bar - 18 - k * 30
 			var at := Vector2(size.x - x if m else x, 74)
